@@ -27,7 +27,7 @@ const SEQUENCE_HEADERS = ['sequence', 'seq', 'bases', 'oligo sequence', 'primer 
 const NOTE_HEADERS = ['notes', 'note', 'description', 'comment', 'comments', 'purpose'];
 
 /** Split one line of a table. A tab wins over a comma, since Excel pastes tabs. */
-function splitLine(line: string, separator: string): string[] {
+export function splitLine(line: string, separator: string): string[] {
   if (separator === '\t') return line.split('\t').map(unquote);
   const out: string[] = [];
   let field = '';
@@ -67,7 +67,7 @@ function looksLikeDna(field: string): boolean {
  * is one; without a header the column that holds bases is taken as the
  * sequence and the first other column as the name.
  */
-export function parseOligoTable(text: string, capture?: (row: {number:number; sequence:string; raw:string; extra:[string,string][]})=>void): OligoTable {
+export function parseOligoTable(text: string, capture?: (row: {number:number; sequence:string; raw:string; extra:[string,string][]})=>void, mapping?:{name:number;sequence:number}): OligoTable {
   const lines = text.split(/\r?\n/).map(l=>l.replace(/^\uFEFF/, '')).filter(l=>l.trim()!=='');
   if (lines.length === 0) return { rows: [], problems: ['There was nothing to read.'], columns: null };
 
@@ -78,6 +78,13 @@ export function parseOligoTable(text: string, capture?: (row: {number:number; se
   let nameAt = lowered.findIndex((h) => NAME_HEADERS.includes(h));
   let sequenceAt = lowered.findIndex((h) => SEQUENCE_HEADERS.includes(h) || /^sequence\s*\(\s*5['′’]?\s*(?:->|→|-)\s*3['′’]?\s*\)$/.test(h));
   let notesAt = lowered.findIndex((h) => NOTE_HEADERS.includes(h));
+  if(mapping){
+    if(mapping.name===mapping.sequence||first[mapping.name]===undefined||first[mapping.sequence]===undefined)
+      return {rows:[],problems:['Choose separate name and sequence columns.'],columns:null};
+    nameAt=mapping.name;
+    sequenceAt=mapping.sequence;
+    if(notesAt===nameAt||notesAt===sequenceAt)notesAt=-1;
+  }
   let body = lines.slice(1);
   let columns: OligoTable['columns'] = nameAt >= 0 && sequenceAt >= 0
     ? { name: first[nameAt] as string, sequence: first[sequenceAt] as string, ...(notesAt >= 0 ? { notes: first[notesAt] as string } : {}) }

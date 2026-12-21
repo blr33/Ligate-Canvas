@@ -1,3 +1,4 @@
+import {layout,workspace} from './Workspace';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {create} from 'zustand';
 import {useStore} from '../state/store';
@@ -51,6 +52,7 @@ export function Settings({children}:{children:ReactNode}){
     window.addEventListener('ligate-settings',open);
     return ()=>window.removeEventListener('ligate-settings',open);
   },[]);
+  const config=workspace(s=>s.layout);
   const prefs=usePreferences();
   const state=useStore();
   useEffect(()=>{
@@ -74,6 +76,8 @@ export function Settings({children}:{children:ReactNode}){
         </nav>
         <section key={section} className="min-h-0 flex-1 overflow-auto px-5 py-3">
           {section==='General'&&<>
+            {toggle('Compact layout',config.compact,()=>layout({compact:!config.compact}))}
+            {toggle('Show inspector shortcuts',!config.collapseTools,()=>layout({collapseTools:!config.collapseTools}))}
             {toggle('Dark mode',state.theme==='dark',state.toggleTheme)}
             {toggle('Show icon labels on hover',prefs.hints,()=>usePreferences.setState({hints:!prefs.hints}))}
             <label className={row}>Hover delay<select className={select} disabled={!prefs.hints} value={prefs.delay} onChange={e=>usePreferences.setState({delay:Number(e.target.value)})}>

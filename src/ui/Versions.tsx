@@ -3,6 +3,7 @@ import {useStore,type Tracked} from '../state/store';
 import {readRecord,type Project,type Version} from './projectFiles';
 
 let project:Project|null=null;
+export function currentProject(){return project;}
 const changed='ligate-versions';
 export function archiveChanged(target:Project|null){
   project=target;
@@ -78,7 +79,8 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
     window.addEventListener(changed,refresh);
     return ()=>{request++;window.removeEventListener(changed,refresh);};
   },[id]);
-  async function open(v:Version){
+  const [comparison,compare]=useState<{id:string;rows:[string,string,string][];at:string}>();
+  async function open(v:Version,diff=false){
     try{
       const source=project;
       const value=source?await source.readVersion(v):await localRequest<string|string[]>(s=>s.get([id,v.at,v.token,v.mode,v.name]));
@@ -86,6 +88,30 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
       if(!raw || source!==project)throw Error();
       const item=readRecord(raw);
       if(item.id!==id)throw Error();
+      if(diff){
+        const now=useStore.getState().items().find(i=>i.id===id);
+        if(!now)throw Error();
+        const a=Object.entries(item), b=new Map<string,unknown>(Object.entries(now));
+        const old=new Map<string,unknown>(a);
+        const rows:[string,string,string][]=[];
+        for(const key of new Set([...old.keys(),...b.keys()])){
+          const before=JSON.stringify(old.get(key)),after=JSON.stringify(b.get(key));
+          if(before===after)continue;
+          if(key==='seq'&&item.kind!=='notebook'&&now.kind!=='notebook'){
+            let k=0;while(k<item.seq.length&&item.seq[k]===now.seq[k])k++;
+            rows.push(['Sequence · first change at '+(k+1),item.seq.length+' · '+item.seq.slice(k,k+32),now.seq.length+' · '+now.seq.slice(k,k+32)]);
+          }else{
+            function summary(v:unknown){
+              if(v==null)return '—';
+              if(Array.isArray(v))return v.length+' items · '+v.map(x=>x.name??x.text??x.caption??x.kind??x.id??String(x)).join(', ').slice(0,160);
+              return typeof v==='object'?'Changed metadata':String(v).slice(0,160);
+            }
+            const l=summary(old.get(key)),r=summary(b.get(key));
+            rows.push([key,l,r===l?r+' (content changed)':r]);
+          }
+        }
+        compare({id,rows,at:v.at});return;
+      }
       useStore.getState().copyItem(id,item.name+' restored',undefined,item);
       close?.();
     }catch{setError('Could not open this version. The current record is unchanged.');}
@@ -95,10 +121,17 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
     <p className="my-1 text-[11px] opacity-65">{project?project.disk.name+' / Ligate versions':'Local browser storage'} · Opens as a separate copy</p>
     {error && <p role="alert">{error}</p>}
     {!rows.length && <p className="py-2 opacity-65">No saved versions yet.</p>}
+    {comparison?.id===id&&<div className="version-diff">
+      <button className="float-right" aria-label="Close comparison" onClick={()=>compare(undefined)}>×</button>
+      <strong>{new Date(comparison.at).toLocaleString()} vs current</strong>
+      {!comparison.rows.length?' · No changes':<table><thead><tr><th>Field</th><th>Saved</th><th>Current</th></tr></thead>
+        <tbody>{comparison.rows.map(([field,old,now])=><tr key={field}><th>{field}</th><td>{old}</td><td>{now}</td></tr>)}</tbody></table>}
+    </div>}
     <ol className="max-h-[38vh] overflow-auto">{rows.filter(v=>v.id===id).map(v=>
       <li key={v.at+v.token} className="flex items-center gap-2 border-t border-current/10 py-2">
         <div className="min-w-0 flex-1"><div>{v.mode} · {new Date(v.at).toLocaleString()}</div>
           <div className="truncate opacity-60">{v.name}</div></div>
+        <button onClick={()=>void open(v,true)}>Compare</button>
         <button className="text-teal hover:underline" onClick={()=>void open(v)}>Open copy</button>
       </li>)}</ol>
   </section>;

@@ -1,3 +1,5 @@
+import {useExplorer,workspace,WorkspaceDialogs,SmartFolders,Companion,layout} from './ui/Workspace';
+import {archiveWorkspace,copyPath,revealOnDisk} from './ui/Portable';
 import { Glyph } from './ui/Glyph';
 import {useMacMenu} from './ui/macMenu';
 import {usePreferences} from './ui/Settings';
@@ -500,10 +502,12 @@ export default function App() {
     return trail.join(' / ');
   },[item,store.folders,store.folderOf]);
 
+  const browser=useExplorer(workspacePath);
+  const shell=workspace();
   const visibleItems = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    return store.items().filter((i) => i.name.toLowerCase().includes(needle));
-  }, [store, filter]);
+    return browser.visible.filter((i) => i.name.toLowerCase().includes(needle));
+  }, [browser.visible, filter]);
 
   const csvLocation=(id?:string)=>{
     const file=id===repositoryId?csvPath:repositoryPath(store,id);
@@ -543,6 +547,8 @@ export default function App() {
     <div
       onPointerDownCapture={store.beginGesture}
       onKeyDownCapture={store.beginGesture}
+      data-density={shell.layout.compact?'compact':'regular'}
+      data-map-style={shell.layout.mapStyle}
       className="canvas-app flex h-full flex-col bg-white text-navy dark:bg-[#102420] dark:text-slate-100"
       onContextMenu={e=>{
         const elem=e.target as Element;
@@ -557,6 +563,9 @@ export default function App() {
         e.preventDefault();
         const x=e.clientX,y=e.clientY;
         if(source)setPopup({x,y,label:source.name,actions:[
+          ...browser.actions(source),
+          {label:'Copy path',run:()=>void copyPath(source.id)},
+          ...(workspacePath&&'__TAURI_INTERNALS__' in window?[{label:'Reveal on disk',run:()=>void revealOnDisk(source.id)}]:[]),
           {label:'Duplicate',run:()=>store.copyItem(source.id)},
           {label:'Copy to…',run:()=>setExplorer({kind:'copy',item:source})},
           {label:'Move to…',run:()=>setExplorer({kind:'move',item:source})},
@@ -565,6 +574,7 @@ export default function App() {
           {label:'Version history',run:()=>setHistoryItem(source)},
         ]});
         else if(folder)setPopup({x,y,label:folder.name,actions:[
+          ...(workspacePath&&'__TAURI_INTERNALS__' in window?[{label:'Reveal on disk',run:()=>void revealOnDisk(folder.id)}]:[]),
           {label:'New folder…',run:()=>setExplorer({kind:'folder',parent:folder})},
           {label:'Create files here',run:()=>store.selectFolder(folder.id)},
           ...(folder.project?[{label:'Primer directory',children:[
@@ -630,6 +640,7 @@ export default function App() {
         <ProjectLocation trigger={folderTrigger} onPath={setWorkspacePath}/>
       </header>
 
+      <WorkspaceDialogs/>
       <IconHints/>
       <CopyNotice/>
 
@@ -674,12 +685,18 @@ export default function App() {
         />
 
         {sidebarOpen && !repositoryOpen && !searchOpen && (
-          <aside className="canvas-files">
+          <aside className="canvas-files" onClickCapture={browser.activate}
+            onDoubleClick={e=>{if((e.target as Element).closest('[data-file-id]')) workspace.setState({preview:undefined});}}
+            onKeyDown={e=>{
+              const row=(e.target as Element).closest<HTMLElement>('[data-file-id]');
+              if(row&&e.key===' '){e.preventDefault();e.stopPropagation();workspace.setState({peek:row.dataset.fileId});}
+            }}>
             <div className="border-b border-current/10 px-3 py-2 text-xs">
               <div className="flex items-center gap-2">
                 <h2 className="mr-auto font-semibold">File Explorer</h2>
                 <button className="text-[11px] font-medium text-emerald-700 hover:underline dark:text-teal"
                   aria-label="Set project folder" onClick={chooseFolder}>{workspacePath?'Change path':'Set path…'}</button>
+                <button title="Download workspace ZIP" aria-label="Download workspace ZIP" onClick={()=>void archiveWorkspace()}>⇩</button>
                 <button aria-label="Close File Explorer"
                   className="-my-1 -mr-1 grid size-6 place-items-center rounded text-base opacity-65 hover:bg-current/10 hover:opacity-100"
                   onClick={()=>store.setDisplay({sidebarOpen:false})}>
@@ -728,15 +745,16 @@ export default function App() {
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M4 1l6 6 6-6M4 19l6-6 6 6"/></svg>
               </button>
             </div>
+            <SmartFolders/>
             <FileTree
               items={visibleItems}
-              folders={store.folders}
-              folderOf={store.folderOf}
+              folders={shell.filter?[]:store.folders}
+              folderOf={shell.filter?{}:store.folderOf}
               collapsed={filter.trim()?[]:store.collapsed}
               activeId={store.activeId}
-              onOpen={store.setActive}
+              onOpen={browser.open}
               onToggleFolder={store.toggleFolder}
-              onMove={store.moveItem}
+              onMove={browser.move}
               destinationId={store.destinationId}
               onRenameFolder={store.renameFolder}
             />
@@ -780,18 +798,27 @@ export default function App() {
         <main hidden={repositoryOpen} className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <TabStrip/>
           {item && <div className="canvas-crumbs">
+            <button title="Lineage and notebook backlinks" aria-label="Lineage and links" onClick={()=>workspace.setState({links:item.id})}>
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 18 18"><rect x="1" y="2" width="6" height="5" rx="1"/><rect x="11" y="11" width="6" height="5" rx="1"/><path d="M4 7v6h7"/></svg>Lineage
+            </button>
+            <button title="Open beside" aria-label="Open beside" onClick={e=>{
+              const r=e.currentTarget.getBoundingClientRect();
+              setPopup({label:'Open beside',x:r.left,y:r.bottom,actions:[...store.items().map(i=>({
+                label:i.name,run:()=>workspace.setState({side:i.id})})),{label:'Primer library',run:()=>{setRepositoryOpen(false);workspace.setState({side:'@library'});}}]});
+            }}>◫ Beside</button>
             <button title="Search commands" aria-label="Search commands" onClick={()=>store.setPaletteOpen(true)}>
               <Glyph name="search"/> Commands <kbd>⌘ / Ctrl K</kbd>
             </button>
-            <div className="min-w-0 truncate" title={activePath}>
+            <div className="min-w-0 truncate mr-auto" title={activePath}>
               <span className="opacity-60">{store.folderOf[item.id]?directoryLabel(store.folderOf[item.id]!):'Workspace'}　/　</span>
               <strong>{item.name}</strong>
             </div>
           </div>}
+          <div className="document-tools">
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-current/10 px-4" aria-label="Views">
             {viewTabs.map((tab) => (
               <button
-                key={tab} aria-pressed={store.view===tab}
+                key={tab} aria-label={VIEW_LABELS[tab]} aria-pressed={store.view===tab}
                 className={[
                   'border-b-2 py-2 text-[11px] font-medium tracking-[0.09em] uppercase',
                   store.view === tab
@@ -800,7 +827,7 @@ export default function App() {
                 ].join(' ')}
                 onClick={() => store.setView(tab)}
               >
-                {VIEW_LABELS[tab]}
+                {tab==='map'?'Circular':tab==='sequence'?'Sequence':tab==='linear'?'Linear':VIEW_LABELS[tab]}
               </button>
             ))}
             {doc && <Visibility view={store.view} tracks={tracks} toggle={toggleTrack}
@@ -808,11 +835,13 @@ export default function App() {
               toggleCuts={store.toggleShowEnzymes} frames={store.showFrames} toggleFrames={store.toggleShowFrames}/>}
             {doc && <>
               <button className="rounded bg-navy px-3 py-1 text-xs text-white dark:bg-teal dark:text-navy" aria-haspopup="menu"
-                aria-expanded={popup?.label==='Create'} onClick={e=>createMenu(e.currentTarget)}>Create <span aria-hidden>⌄</span></button>
+                aria-expanded={popup?.label==='Create'} aria-label="Create" title="Insert into this record" onClick={e=>createMenu(e.currentTarget)}>Insert <span aria-hidden>⌄</span></button>
             </>}
           </nav>
 
-          {doc && (<nav className="canvas-inspectors" aria-label="Panels">
+          {doc&&<button className="tool-toggle" title="Toggle inspector shortcuts" aria-label="Toggle inspector shortcuts"
+            aria-expanded={!shell.layout.collapseTools} onClick={()=>layout({collapseTools:!shell.layout.collapseTools})}>☰</button>}
+          {doc && !shell.layout.collapseTools && (<nav className="canvas-inspectors" aria-label="Panels">
         {PANEL_TABS.map((tab) => (
           <button
             key={tab}
@@ -829,6 +858,7 @@ export default function App() {
           </button>
         ))}
       </nav>)}
+          </div>
           {item && (
             <Provenance
               doc={item}
@@ -839,7 +869,18 @@ export default function App() {
           )}
 
           <div className="relative flex min-h-0 flex-1">
-            <div className="@container min-h-0 min-w-0 flex-1 overflow-hidden">
+            <div className="work-panes" data-stacked={shell.layout.stacked}
+              onDragOver={e=>{if(e.dataTransfer.types.includes('application/x-canvas-tab'))e.preventDefault();}}
+              onDrop={e=>{
+                const id=e.dataTransfer.getData('application/x-canvas-tab');
+                if(!id||!store.items().some(i=>i.id===id))return;
+                e.preventDefault();e.stopPropagation();
+                workspace.setState({side:id});
+                layout({stacked:e.clientY>e.currentTarget.getBoundingClientRect().bottom-110});
+              }}>
+            <div className="@container min-h-0 min-w-0 flex-1 overflow-hidden"
+              onPointerDownCapture={()=>{if(shell.preview)workspace.setState({preview:undefined});}}
+              onKeyDownCapture={()=>{if(shell.preview)workspace.setState({preview:undefined});}}>
               {item ? (
                 <Body
                   item={displayed ?? item}
@@ -857,6 +898,8 @@ export default function App() {
               )}
             </div>
 
+            <Companion repository={repository}/>
+            </div>
             {doc && (
               <SidePanel
                 doc={doc}
@@ -1283,6 +1326,9 @@ function TabStrip() {
     <div className="canvas-tabs">
       {open.map((d) => (
         <div
+          draggable onDragStart={e=>e.dataTransfer.setData('application/x-canvas-tab',d.id)}
+          data-preview={workspace.getState().preview===d.id}
+          onDoubleClick={()=>workspace.setState({preview:undefined})}
           key={d.id} data-record-tab={d.id} data-active={d.id===store.activeId}
           className={[
             'group flex items-center gap-2 rounded-t px-3 py-1.5 text-[12px]',

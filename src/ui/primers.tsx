@@ -1,10 +1,10 @@
 import {useSheetRange} from './SheetRange';
-import {cellValue,useLibraryColumns} from './LibraryColumns';
+import {FieldCell,cellValue,useLibraryColumns} from './LibraryColumns';
 import {ActionMenu} from './ActionMenu';
 import {RepositoryDestination} from './RepositoryContext';
 import { useMemo, useRef, useState } from 'react';
 import { COMMON_ENZYMES, enzymeByName } from '../core/enzymes';
-import { oligosToCsv, oligosToPrimers, parseOligoTable } from '../core/oligos';
+import { oligosToCsv, oligosToPrimers, splitLine, parseOligoTable } from '../core/oligos';
 import { designPrimerPair, meltingTemp, type PrimerCandidate } from '../core/primers';
 import { gcContent, normalizeSeq } from '../core/sequence';
 import { sortByName } from '../core/sort';
@@ -273,8 +273,11 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
   const [source,setSource]=useState('');
   const [reading,setReading]=useState(false);
   const picker=useRef<HTMLInputElement>(null);
+  const [mapping,mapColumns]=useState<{name:number;sequence:number}>();
+  const first=text.split(/\r?\n/).find(line=>line.trim())??'';
+  const headers=splitLine(first,first.includes('\t')?'\t':',');
   const table = useMemo(() => {
-    const parsed=parseOligoTable(text);
+    const parsed=parseOligoTable(text,undefined,mapping);
     const seen=new Set(existing.map(p=>p.sequence));
     const names=new Set(existing.map(p=>p.name.toLowerCase()));
     const problems=[...parsed.problems];
@@ -288,7 +291,7 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
       return true;
     });
     return {...parsed,rows,problems};
-  },[text,existing]);
+  },[text,existing,mapping]);
   async function read(files:FileList){
     if (reading || !files.length) return;
     const file=files[0]!;
@@ -300,7 +303,7 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
     try {
       const contents=await file.text();
       if (!contents.trim()) {setError('This file is empty. Choose another file.');return;}
-      setText(contents);
+      mapColumns(undefined);setText(contents);
       setSource(file.name);
       setError('');
     } catch {
@@ -359,7 +362,7 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
         autoFocus
         value={text}
         readOnly={reading}
-        onChange={(e) => {setError('');setSource('');setText(e.target.value);}}
+        onChange={(e) => {setError('');mapColumns(undefined);setSource('');setText(e.target.value);}}
         onDrop={async (e) => {
           const file = e.dataTransfer.files[0];
           if (file) { e.preventDefault(); e.stopPropagation();void read(e.dataTransfer.files); }
@@ -368,6 +371,12 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
       />
       {text.trim() !== '' && (
         <div className="mt-3">
+          {headers.length>1&&<div className="mb-2 flex flex-wrap gap-3">
+            <label><input type="checkbox" checked={!!mapping} onChange={e=>mapColumns(e.target.checked?{name:0,sequence:1}:undefined)}/> Map header columns</label>
+            {mapping&&(['name','sequence'] as const).map(key=><label key={key}>{key} <select className="max-w-36" aria-label={'Map '+key} value={mapping[key]}
+              onChange={e=>mapColumns({...mapping,[key]:+e.target.value})}>
+              {headers.map((v,i)=><option key={i} value={i}>{i+1} · {v}</option>)}</select></label>)}
+          </div>}
           {table.columns && (
             <p className="mb-2 opacity-65">
               {`Reading names from ${table.columns.name} and sequences from ${table.columns.sequence}.`}
@@ -420,6 +429,19 @@ export function PrimerLibrary({ scope, destinations, oligos, onAdd, onArrange, o
 }) {
   const [query, setQuery] = useState('');
   const columns=useLibraryColumns(scope,oligos,onArrange);
+  const [filter,setFilter]=useState('');
+  const [viewsOpen,showViews]=useState(false);
+  const [title,setTitle]=useState('');
+  const [replacement,replace]=useState('');
+  const viewKey='canvas.sheet.views.'+scope;
+  type View={title:string;query:string;filter:string;layout:typeof columns.layout};
+  const [views,setViews]=useState<View[]>(()=>{
+    try{return JSON.parse(localStorage.getItem(viewKey)??'[]');}catch{return [];}
+  });
+  function persist(list:View[]){
+    setViews(list);
+    try{localStorage.setItem(viewKey,JSON.stringify(list));}catch{setError('Views saved for this session only');}
+  }
   const [menu,setMenu]=useState<{x:number;y:number;row:Primer}>();
   const [action,setAction]=useState<{kind:'Attach'|'Move'|'Delete';row:Primer;to:string}>();
   const store=useStore();
@@ -452,12 +474,25 @@ export function PrimerLibrary({ scope, destinations, oligos, onAdd, onArrange, o
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const matching = oligos.filter(
-      (o) => [o.name,o.sequence,o.notes??'',...Object.values(o.fields??{})].some(value=>value.toLowerCase().includes(needle)),
+      (o) => filter?String(cellValue(o,filter)).toLowerCase().includes(needle):[o.name,o.sequence,o.notes??'',...Object.values(o.fields??{})].some(value=>value.toLowerCase().includes(needle)),
     );
     return manual?matching:sortByName(matching, (o) => o.name);
-  }, [oligos, query, manual]);
+  }, [oligos, query, manual, filter]);
 
   const grid=useSheetRange(JSON.stringify([shown.map(p=>p.id),columns.visible.map(c=>c.key)]));
+  function write(rows:Primer[],keys:string[],transform:(value:string,key:string)=>string){
+    const changes=new Map<string,Pick<Primer,'notes'|'fields'>>();
+    for(const row of rows){
+      const patch:Pick<Primer,'notes'|'fields'>={};
+      for(const key of keys){
+        const value=transform(String(cellValue(row,key)),key);
+        if(key==='notes')patch.notes=value;
+        else if(key.startsWith('field:'))patch.fields={...(patch.fields??row.fields),[key.slice(6)]:value};
+      }
+      changes.set(row.id,patch);
+    }
+    store.updateMetadata(changes);
+  }
   function move(from:number,to:number){
     if(from===to||to<0||to>=shown.length)return;
     columns.clearSort();
@@ -535,14 +570,51 @@ export function PrimerLibrary({ scope, destinations, oligos, onAdd, onArrange, o
           <div className="absolute right-0 z-20 grid w-32 rounded border border-current/10 bg-white p-1 shadow-lg dark:bg-navy-700"
             onClick={e=>e.currentTarget.closest('details')!.open=false}>
             <button className="p-2 text-left hover:bg-current/5" onClick={()=>{columns.clearSort();onArrange(sortByName(oligos,p=>p.name).map(p=>p.id),false);}}>Sort by name</button>
+            <button className="p-2 text-left hover:bg-current/5" onClick={()=>showViews(true)}>Filters & views</button>
             <button className="p-2 text-left hover:bg-current/5" onClick={columns.manage}>Manage columns</button>
             <button className="p-2 text-left hover:bg-current/5 disabled:opacity-40" disabled={!oligos.length} onClick={onExport}>Export CSV</button>
           </div>
         </details>
       </header>
-      {error&&<p className="px-3 py-1 text-red-600" role="alert">{error}</p>}
+      {(viewsOpen||filter)&&<div className="flex flex-wrap items-center gap-2 px-3 pb-2">
+        <select aria-label="Search column" className="max-w-36" value={filter} onChange={e=>setFilter(e.target.value)}>
+          <option value="">All columns</option>
+          {columns.all.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+        <select aria-label="Saved views" value="" onChange={e=>{
+          const v=views[+e.target.value];if(v){setFilter(v.filter);setQuery(v.query);columns.save({...v.layout,types:columns.layout.types,extra:columns.layout.extra});}
+        }}><option disabled value="">Saved views</option>{views.map((v,i)=><option key={v.title} value={i}>{v.title}</option>)}</select>
+        <input className="w-28 border-b" placeholder="View name" value={title} onChange={e=>setTitle(e.target.value)}/>
+        <button disabled={!title.trim()} onClick={()=>{
+          persist([...views.filter(v=>v.title!==title.trim()),{title:title.trim(),filter,query,layout:columns.layout}]);setTitle('');
+        }}>Save view</button>
+        {views.some(v=>v.title===title.trim())&&<button onClick={()=>persist(views.filter(v=>v.title!==title.trim()))}>Delete view</button>}
+        {query.trim()&&shown.length>0&&(filter==='notes'||filter.startsWith('field:')&&(columns.layout.types?.[filter]?.[0]??'Text')==='Text')&&<>
+          <input className="w-28 border-b" placeholder="Replace with" value={replacement} onChange={e=>replace(e.target.value)}/>
+          <button onClick={()=>{
+            if(!window.confirm('Replace matches in '+shown.length+' rows?'))return;
+            const pattern=new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');
+            write(shown,[filter],value=>value.replace(pattern,()=>replacement));
+          }}>Replace in {shown.length} rows</button>
+        </>}
+        <button aria-label="Clear filters" onClick={()=>{setQuery('');setFilter('');showViews(false);}}>×</button>
+      </div>}
+      {error&&<p className="px-3 py-1 text-red-600"  role="alert">{error}</p>}
       <div className="max-h-[55vh] overflow-auto border-y border-current/15">
-      <table style={{tableLayout:'fixed',width:columns.total,minWidth:'100%'}} ref={grid.table} {...grid.events} tabIndex={-1} aria-label="Primer spreadsheet" className="w-full border-separate border-spacing-0 text-[12px] [&_td]:border-b [&_td]:border-r [&_td]:border-current/10 [&_input]:h-8 [&_input]:px-2 [&_input]:outline-none [&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-teal">
+      <table style={{tableLayout:'fixed',width:columns.total,minWidth:'100%'}} ref={grid.table} {...grid.events} data-frozen={expanded&&(columns.layout.frozen??true)}
+        onKeyDown={e=>{
+          const b=grid.bounds;
+          if(b&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'){
+            e.preventDefault();e.stopPropagation();
+            const keys=columns.visible.slice(b.left-1,b.right).map(c=>c.key);
+            if(b.top===b.bottom||b.bottom>=shown.length||keys.some(k=>k!=='notes'&&!k.startsWith('field:'))){
+              store.say('Select multiple saved rows in Notes or custom columns');return;
+            }
+            write(shown.slice(b.top+1,b.bottom+1),keys,(_,key)=>String(cellValue(shown[b.top]!,key)));
+            store.say('Filled '+(b.bottom-b.top)+' rows');return;
+          }
+          grid.events.onKeyDown?.(e);
+        }} tabIndex={-1} aria-label="Primer spreadsheet" className="w-full border-separate border-spacing-0 text-[12px] [&_td]:border-b [&_td]:border-r [&_td]:border-current/10 [&_input]:h-8 [&_input]:px-2 [&_input]:outline-none [&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-teal">
         {columns.colgroup}
         <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-navy">{columns.header}</thead>
         <tbody>
@@ -578,6 +650,9 @@ export function PrimerLibrary({ scope, destinations, oligos, onAdd, onArrange, o
                 </td>
                 {columns.visible.map(({key,label})=>{
                   const value=cellValue(primer,key);
+                  const type=columns.layout.types?.[key];
+                  if(type)return <td key={key}><FieldCell type={type} label={label+' of '+primer.name} value={String(value)}
+                    change={v=>onChange(primer.id,{fields:{...primer.fields,[label]:v}})}/></td>;
                   if(['length','tm','date'].includes(key))return <td key={key} className="truncate px-2">
                     {key==='length'?value+' nt':key==='tm'?globalThis.Number(value).toFixed(1)+' °C':formatAdded(primer.addedAt)}
                   </td>;
@@ -608,6 +683,9 @@ export function PrimerLibrary({ scope, destinations, oligos, onAdd, onArrange, o
               {columns.visible.map(({key,label:heading})=>{
                 if(key==='length')return <td key={key} className="px-2 opacity-60">{ready?draft.sequence.trim().length+' nt':''}</td>;
                 if(key==='date'||key==='tm')return <td key={key}/>;
+                const type=columns.layout.types?.[key];
+                if(type)return <td key={key}><FieldCell type={type} label={label+heading} value={draft.fields[heading]??''}
+                  change={v=>editDraft(draft.key,{fields:{...draft.fields,[heading]:v}})}/></td>;
                 const custom=key.startsWith('field:');
                 const value=custom?(Object.hasOwn(draft.fields,heading)?draft.fields[heading]:''):draft[key as 'name'|'sequence'|'notes'];
                 return <td key={key}><input className={'w-full bg-transparent '+(key==='sequence'?'seq-mono':'')}

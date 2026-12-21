@@ -127,12 +127,29 @@ fn project_file(roots:tauri::State<'_,Roots>, root:String, action:String, path:S
     operate(&directory,&path,&action,text,expected).map_err(|e|format!("{path}: {e}"))
 }
 
+#[tauri::command]
+fn reveal_record(roots:tauri::State<'_,Roots>, root:String, path:String) -> Result<(),String> {
+    let directory=PathBuf::from(root);
+    if !roots.0.lock().map_err(|_| "Folder unavailable")?.contains(&directory) {
+        return Err("Choose a project folder first".into());
+    }
+    let target=within(&directory,&path).map_err(|e|e.to_string())?;
+    if !target.exists() {return Err("Missing file".into());}
+    #[cfg(target_os="macos")]
+    let result=std::process::Command::new("/usr/bin/open").arg("-R").arg(&target).spawn();
+    #[cfg(target_os="windows")]
+    let result=std::process::Command::new("explorer.exe").arg("/select,").arg(&target).spawn();
+    #[cfg(not(any(target_os="windows",target_os="macos")))]
+    let result=std::process::Command::new("xdg-open").arg(target.parent().unwrap_or(&directory)).spawn();
+    result.map(|_|()).map_err(|e|e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Roots::default())
-        .invoke_handler(tauri::generate_handler![choose_project,project_entries,project_file])
+        .invoke_handler(tauri::generate_handler![choose_project,project_entries,project_file,reveal_record])
         .run(tauri::generate_context!())
         .expect("error while running Ligate");
 }

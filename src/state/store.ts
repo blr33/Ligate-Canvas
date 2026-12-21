@@ -56,7 +56,7 @@ interface AppState {
   adjustMap:(key:'zoom'|'rotation'|'sequenceZoom'|'linearZoom',value:number,continuous:boolean)=>void;
   sidebarOpen:boolean;
   searchOpen:boolean;
-  setDisplay:(patch:Partial<Pick<AppState,'zoom'|'rotation'|'linearSplit'|'sidebarOpen'|'searchOpen'>>)=>void;
+  setDisplay:(patch:Partial<Pick<AppState,'zoom'|'rotation'|'linearSplit'|'sidebarOpen'|'searchOpen'|'tracks'|'showEnzymes'|'showFrames'>>)=>void;
   toggleTrack:(key:Track)=>void;
   toggleHidden:(id:string)=>void;
   beginGesture:()=>void;
@@ -144,6 +144,7 @@ interface AppState {
   removeOligo: (id: string) => void;
   arrangeOligos: (ids:string[],manual:boolean) => void;
   /** Change a repository primer, and every sequence that uses it with it. */
+  updateMetadata:(changes:Map<string,Pick<Primer,'notes'|'fields'>>)=>void;
   updateOligo: (id: string, changes: { repositoryId?:string; manualOrder?:boolean; name?: string; sequence?: string; notes?: string; fields?:Record<string,string> }) => void;
   /** Put a repository primer on the sequence now open, as the same object. */
   usePrimerHere: (oligoId: string, documentId?:string) => void;
@@ -687,6 +688,11 @@ export const useStore = create<AppState>((rawSet, get) => {
       ? {...d,primers:d.primers.map(p=>p.oligoId===id?{...p,oligoId:undefined,repositoryId:undefined}:p)} : d),
   })),
 
+  updateMetadata: changes=>set(s=>({
+    oligos:s.oligos.map(p=>changes.has(p.id)?{...p,...changes.get(p.id)}:p),
+    documents:s.documents.map(d=>d.primers.some(p=>p.oligoId&&changes.has(p.oligoId))
+      ? {...d,primers:d.primers.map(p=>p.oligoId&&changes.has(p.oligoId)?{...p,...changes.get(p.oligoId)}:p)}:d)
+  })),
   updateOligo: (id, changes) =>
     set((s) => ({
       oligos: s.oligos.map((o) => (o.id === id ? { ...o, ...changes } : o)),

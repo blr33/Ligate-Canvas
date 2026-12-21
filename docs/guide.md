@@ -12,7 +12,24 @@ By default, Ligate schedules an autosave 0.5 seconds after a change. Wait for **
 
 Use the sidebar to rename folders and drag records between them. Rename and move files through Ligate so the index stays consistent. If a file has changed externally, save your workspace to a fresh empty directory to preserve both versions. Closing a tab leaves its record in the sidebar. Right-click a tab for **Duplicate** or **Copy to…**.
 
+## Working with related files
+
+- Select a file in the explorer and press **Space** for Quick Look. Single-click a closed record to preview it in a temporary tab. Double-click to keep it open. Right-click to favorite it, tag it, copy its saved path or reveal it on desktop.
+- Shift-click a range or use Cmd-click or Ctrl-click to select individual files. Tag the group, open tabs or drag the group into another folder. Hold Option or Alt when dropping to make copies. The **All files** dropdown filters by favorites, recent files, tags, missing sources and bookmarked records. **This week** covers notebook edits in the past seven days.
+- Use **Beside** or drag a tab into the document area. Drop near the bottom for a stacked layout. Drag the divider or focus it and press arrow keys. Record previews are read-only summaries. **Swap** switches which document is editable. The library in this pane is editable.
+- **Lineage** shows sources up to six levels deep and direct references. Follow a record to inspect its own connections. **History → Compare** summarizes changed fields, including length and the first differing sequence position. Open a separate copy for a complete inspection.
+- The star near sequence zoom bookmarks a position. Click the diamond on the minimap to return. Bookmarks are fixed coordinates and do not follow inserted or removed bases. Use **Tracks** to adjust line spacing or put features above translations. **Settings** offers a compact layout.
+- For an open map, choose a style in **Tracks**. **Save SVG** exports the rendered diagram. **Print / PDF** opens the system print dialog. Check label spacing at the desired zoom before exporting.
+
+### Storage and recovery
+
+The download arrow in File Explorer creates a ZIP of the current managed records, generated CSV files and project index. Folder-backed workspaces include saved disk versions. Browser-only exports capture current records without older browser snapshots. To reopen, extract the ZIP into an empty directory and select it with **Set path**. The import drop zone is for importing external records.
+
+Personal views, tags, favorites, bookmarks, column types and templates stay on this device. The archive excludes unrelated files and Git metadata. Large archives require enough free memory for the workspace and its history. The branch indicator reads a local branch from a standard Git checkout. Canvas does not commit, merge or sync changes. If a tracked file changes outside the app, save a separate snapshot of unsaved work before reopening the folder.
+
 ## Notebook files and printing
+
+Type `[[` to search for a record and add a link. The reference uses the record ID. Inserted text is a snapshot of its name. Type `/` at the start of a line for the Insert menu. **Note actions** exports Markdown or saves one reusable template containing text, dates and tables on this device. Use **Insert → Insert template** in another note. Markdown is a sharing format. Keep the editable note for full formatting and links.
 
 ### Paste and resize a figure
 
@@ -39,9 +56,9 @@ Use **Split** to see the map and sequence together. Ctrl/Cmd+K accepts a one-bas
 
 Shift-click another residue in the same translation or reading frame to select a range of whole codons. The first residue stays fixed until a new selection starts. Right-click a translated residue to toggle numbering, copy the full region as amino acids or coding-strand bases, or open the Translate dialog for the whole feature. Ordinary Copy acts on the current selection.
 
-The **Visibility** menu controls sequence tracks, map labels and annotations. In Split view, choose a linear or circular map. Cut site visibility applies across both panes. Display settings last for the current session.
+The **Tracks** menu controls sequence tracks, map labels and annotations. In Split view, choose a linear or circular map. Cut site visibility applies across both panes. Save a named preset in Tracks to recall visibility, spacing, map style and layout on this device.
 
-The **Create** dropdown contains annotation, primer, translation and new record commands. Right-click a selection for Copy and Copy special. Right-click a primer in the editor, linear map or Primers panel to detach it from the active record. Repository entries are retained. Primer letters outside the outlined runs indicate unpaired ends or differences. In the creation preview, matches have a blue background, mismatches are red and the overhang is gray. A selection pins the annotation to its 3′ coordinate. An annotation records the chosen position and does not validate binding. Selecting the entire record and replacing it with a shorter sequence invokes the automatic site search unless you set Overhang manually.
+The **Insert** dropdown contains annotation, primer, translation and new record commands. Right-click a selection for Copy and Copy special. Right-click a primer in the editor, linear map or Primers panel to detach it from the active record. Repository entries are retained. Primer letters outside the outlined runs indicate unpaired ends or differences. In the creation preview, matches have a blue background, mismatches are red and the overhang is gray. A selection pins the annotation to its 3′ coordinate. An annotation records the chosen position and does not validate binding. Selecting the entire record and replacing it with a shorter sequence invokes the automatic site search unless you set Overhang manually.
 
 Click a primer name in the Primers panel to select its first binding site. For multiple sites, choose a position in **Binds**. Right-click an arrow and choose **Show primer** to focus its entry. Shift-click a second primer, annotation or map label to select both regions and the bases between them. Further Shift-clicks keep the first region fixed.
 
@@ -74,7 +91,7 @@ Undo and Redo in the top bar cover edits, selections, display options, zoom, rot
 
 ## Navigation and files
 
-- Use the sidebar **+ New** button and type to search commands. **Create → New AA sequence** opens a forward or reverse translation.
+- Use the sidebar **+ New** button and type to search commands. **Insert → New AA sequence** opens a forward or reverse translation.
 - Sequence rulers mark every twentieth base. Drag an amber selection by either triangular endpoint. Click a translation line to select its full range, or click a residue to select its codon. Right-click a line, residue, position, label or Translations panel row and choose **Delete translation** to remove the translation while keeping the coding feature, DNA and linked protein files. Undo restores it.
 - Each map has its own zoom slider, buttons and pinch support. Click the percentage to reset. Scroll to rotate a plasmid. At 200% the circle becomes an arc centered on the selected range. Zoom further to see individual bases. Scroll through the arc to move across the origin. Shift-scroll to pan a zoomed view.
 - Hover over a primer to see details. Click to pin its card, then click its name to open the panel. **Attach from sheet** shows the source, destination, and a searchable grid. Extra spreadsheet columns are for review only.
@@ -114,3 +131,10 @@ Drag a numbered handle to move a row, or focus the handle and press Alt+Up or Al
 Click **+** in the header to add a text column. Click a heading to sort the repository, drag it to move it, or drag its right edge to resize. Use **Repository actions → Manage columns** to hide or restore columns. Layout preferences stay on this device. Hiding a column keeps its data in the CSV.
 
 Right-click a saved row or click its number. **Copy** puts visible cells on the clipboard in display order. **Duplicate** makes an independent record. **Attach to sequence…** links the row to a DNA document. **Move to repository…** preserves links. **Delete** leaves attached copies in their documents and removes the library link. View binding information in the sequence's Primers panel.
+
+### Views and multi-row editing
+
+- **Bulk upload → Map header columns** treats the first row as headers. Choose the name and sequence columns, then check the preview before importing.
+- Add a column using **+**. Choose text, number, checkbox or dropdown. For a dropdown, separate choices with commas. Expanded view freezes the first visible data column by default. Change this under **Manage columns**.
+- Drag across saved rows in Notes or custom fields and press Cmd+D or Ctrl+D to copy the top row down the selection. Undo reverses the group.
+- Open **… → Filters & views**, choose a column, enter a search and save a named view. The view remembers the filter and column layout. Selecting a text metadata column allows case-insensitive replacement across matching rows after confirmation. Clear filters with **×**.

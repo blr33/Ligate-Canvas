@@ -1,3 +1,4 @@
+import {workspace} from './Workspace';
 import { Glyph } from './Glyph';
 import { useMemo, useState } from 'react';
 import { buildLineage, type LineageNode } from '../core/lineage';
@@ -13,7 +14,7 @@ interface Props {
   activeId: string | null;
   onOpen: (id: string) => void;
   onToggleFolder: (id: string) => void;
-  onMove: (itemId: string, folderId: string | null) => void;
+  onMove: (itemId: string, folderId: string | null, copy?:boolean) => void;
   destinationId:string|null;
   onRenameFolder: (id: string, name: string) => void;
 
@@ -57,7 +58,7 @@ export default function FileTree(props: Props) {
       onDragOver={(e) => { e.preventDefault(); setDropTarget(null); }}
       onDrop={(e) => {
         const id = e.dataTransfer.getData('text/ligate-item');
-        if (id) onMove(id, null);
+        if (id) onMove(id, null,e.altKey);
         setDropTarget(undefined);
       }}
     >
@@ -101,7 +102,7 @@ function FolderRow({
         onDrop={(e) => {
           // Files from the computer fall through to the window, which opens them.
           const id = e.dataTransfer.getData('text/ligate-item');
-          if (id) { e.stopPropagation(); onMove(id, folder.id); }
+          if (id) { e.stopPropagation(); onMove(id, folder.id,e.altKey); }
           setDropTarget(undefined);
         }}
       >
@@ -168,7 +169,7 @@ function ItemRow({ node, depth, activeId, onOpen, ...rest }: Props & { node: Lin
           item.id === activeId ? 'bg-teal/20' : 'hover:bg-current/5',
         ].join(' ')}
         style={{ paddingLeft: 8 + depth * 12 }}
-        data-file-id={item.id}
+        data-file-id={item.id} data-chosen={workspace.getState().selected.includes(item.id)}
         draggable
         onDragStart={(e) => e.dataTransfer.setData('text/ligate-item', item.id)}
       >
@@ -182,6 +183,8 @@ function ItemRow({ node, depth, activeId, onOpen, ...rest }: Props & { node: Lin
         >
           {item.name}
         </button>
+        {workspace.getState().library.favorites.includes(item.id)&&<span aria-hidden>★</span>}
+        {workspace.getState().library.tags[item.id]&&<small className="max-w-16 truncate text-teal">{workspace.getState().library.tags[item.id]}</small>}
         <span className="shrink-0 opacity-40">{isDna(item) || isProtein(item) ? describeItem(item) : ''}</span>
       </div>
       {relation && (

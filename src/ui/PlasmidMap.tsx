@@ -98,7 +98,7 @@ export default function PlasmidMap({ tracks, doc, cutSites, onlyUniqueCutters, s
   }
 
   return (
-    <div className="relative h-full min-h-0 min-w-0">
+    <div data-map-output className="relative h-full min-h-0 min-w-0">
       <div className="absolute top-1 left-2 z-10">{controls}</div>
       <div ref={viewport} className="h-full overflow-auto" onScroll={e=>{
         const el=e.currentTarget;
@@ -263,7 +263,7 @@ function SelectionArc({selection,length,outer}:{selection:Selection;length:numbe
            L${point(inner,last)} A${inner} ${inner} 0 ${large} 0 ${point(inner,first)} Z`}/>
       {[first,last].map((a,i)=><g key={i} transform={`translate(${CX} ${CY}) rotate(${a*180/Math.PI})`}>
         <line x1={inner} x2={outer} stroke="currentColor" strokeWidth={1.5}/>
-        <path fill="currentColor" d={`M${outer} 0l7 0 -7 ${i===0?8:-8}Z`}/>
+        <circle cx={outer} cy={0} r={3.5} fill="var(--accent)" stroke="var(--paper)"/>
       </g>)}
     </>}
   </g>;
