@@ -1,14 +1,15 @@
 import {useSheetRange} from './SheetRange';
-import {usePreferences} from './Settings';
+import {cellValue,useLibraryColumns} from './LibraryColumns';
+import {ActionMenu} from './ActionMenu';
 import {RepositoryDestination} from './RepositoryContext';
 import { useMemo, useRef, useState } from 'react';
 import { COMMON_ENZYMES, enzymeByName } from '../core/enzymes';
 import { oligosToCsv, oligosToPrimers, parseOligoTable } from '../core/oligos';
-import { designPrimerPair, findBindings, meltingTemp, type PrimerCandidate } from '../core/primers';
+import { designPrimerPair, meltingTemp, type PrimerCandidate } from '../core/primers';
 import { gcContent, normalizeSeq } from '../core/sequence';
 import { sortByName } from '../core/sort';
-import type { DnaSequence, Primer, Strand } from '../core/types';
-import type { Selection } from '../state/store';
+import type { DnaSequence, Primer } from '../core/types';
+import { useStore, type Selection } from '../state/store';
 import { formatBases } from './geometry';
 import Modal, { buttonClass, inputClass, primaryButtonClass } from './Modal';
 
@@ -408,27 +409,44 @@ type DraftRow={key:number;name:string;sequence:string;notes:string;fields:Record
 const blankRow=(key:number):DraftRow=>({key,name:'',sequence:'',notes:'',fields:{}});
 const emptyRow=(row:DraftRow)=>!row.name&&!row.sequence&&!row.notes&&!Object.values(row.fields).some(Boolean);
 
-export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, onArrange, onImportText, onExport, onSelect }: {
-  doc: DnaSequence | null;
+export function PrimerLibrary({ scope, destinations, oligos, onAdd, onArrange, onImportText, onExport }: {
+  scope:string;
+  destinations:{id:string;name:string}[];
   oligos: Primer[];
-  onUse: (oligoId: string) => void;
-  onChange: (id: string, changes: { name?: string; sequence?: string;notes?:string;fields?:Record<string,string> }) => void;
-  onRemove: (id: string) => void;
   onAdd: (name: string, sequence: string,notes:string,fields:Record<string,string>) => void;
   onArrange: (ids:string[],manual:boolean) => void;
   onImportText: (text: string) => void;
   onExport: () => void;
-  onSelect: (selection: Selection) => void;
 }) {
   const [query, setQuery] = useState('');
-  const showAdded=usePreferences(s=>s.dates);
+  const columns=useLibraryColumns(scope,oligos,onArrange);
+  const [menu,setMenu]=useState<{x:number;y:number;row:Primer}>();
+  const [action,setAction]=useState<{kind:'Attach'|'Move'|'Delete';row:Primer;to:string}>();
+  const store=useStore();
+  const onChange=store.updateOligo;
+  const options=action?.kind==='Attach'?store.documents.map(d=>({
+    id:d.id,name:d.name,disabled:d.primers.some(p=>p.oligoId===action.row.id||p.sequence===action.row.sequence)
+  })):destinations.filter(d=>d.id!==scope).map(d=>({...d,
+    disabled:store.oligos.some(p=>(p.repositoryId??'')===d.id&&p.sequence===action?.row.sequence)
+  }));
+  function apply(){
+    if(!action)return;
+    const {kind,row,to}=action;
+    if(kind==='Delete')store.removeOligo(row.id);
+    else if(!options.some(o=>o.id===to&&!o.disabled))return;
+    else if(kind==='Attach')store.usePrimerHere(row.id,to);
+    else {
+      onChange(row.id,{repositoryId:to||undefined,manualOrder:store.oligos.some(p=>(p.repositoryId??'')===to&&p.manualOrder)});
+      store.say(row.name+' moved to '+options.find(o=>o.id===to)?.name);
+    }
+    setAction(undefined);
+  }
   const [drafts,setDrafts]=useState([blankRow(0)]);
   const [moving,setMoving]=useState<number|null>(null);
   const [target,setTarget]=useState<number|null>(null);
   const manual=oligos.some(row=>row.manualOrder);
   const [expanded,setExpanded]=useState(false);
   const [error,setError]=useState('');
-  const columns=useMemo(()=>[...new Set(oligos.flatMap(p=>Object.keys(p.fields??{})))],[oligos]);
   const [dropping, setDropping] = useState(false);
 
   const shown = useMemo(() => {
@@ -439,10 +457,10 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
     return manual?matching:sortByName(matching, (o) => o.name);
   }, [oligos, query, manual]);
 
-  const bindings = useMemo(() => (doc ? findBindings(doc, shown) : []), [doc, shown]);
-  const grid=useSheetRange(shown.map(p=>p.id).join(',')+'|'+columns.join(',')+showAdded);
+  const grid=useSheetRange(JSON.stringify([shown.map(p=>p.id),columns.visible.map(c=>c.key)]));
   function move(from:number,to:number){
     if(from===to||to<0||to>=shown.length)return;
+    columns.clearSort();
     const ids=shown.map(p=>p.id);
     ids.splice(to,0,ids.splice(from,1)[0]!);
     // Preserve filtered-out records in their existing slots.
@@ -516,27 +534,22 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
           <summary className="cursor-pointer list-none p-1" aria-label="Repository actions">•••</summary>
           <div className="absolute right-0 z-20 grid w-32 rounded border border-current/10 bg-white p-1 shadow-lg dark:bg-navy-700"
             onClick={e=>e.currentTarget.closest('details')!.open=false}>
-            <button className="p-2 text-left hover:bg-current/5" onClick={()=>onArrange(sortByName(oligos,p=>p.name).map(p=>p.id),false)}>Sort by name</button>
-            <button className="p-2 text-left hover:bg-current/5" onClick={()=>usePreferences.setState({dates:!showAdded})}>
-              {showAdded?'Hide dates':'Show dates'}
-            </button>
+            <button className="p-2 text-left hover:bg-current/5" onClick={()=>{columns.clearSort();onArrange(sortByName(oligos,p=>p.name).map(p=>p.id),false);}}>Sort by name</button>
+            <button className="p-2 text-left hover:bg-current/5" onClick={columns.manage}>Manage columns</button>
             <button className="p-2 text-left hover:bg-current/5 disabled:opacity-40" disabled={!oligos.length} onClick={onExport}>Export CSV</button>
           </div>
         </details>
       </header>
       {error&&<p className="px-3 py-1 text-red-600" role="alert">{error}</p>}
       <div className="max-h-[55vh] overflow-auto border-y border-current/15">
-      <table ref={grid.table} {...grid.events} tabIndex={-1} aria-label="Primer spreadsheet" className="w-full border-separate border-spacing-0 text-[12px] [&_td]:border-b [&_td]:border-r [&_td]:border-current/10 [&_input]:h-8 [&_input]:px-2 [&_input]:outline-none [&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-teal">
-        <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-navy">
-          <tr>{['#','Name','Sequence (5′ → 3′)','Notes',...columns,'Length','Tm',...(showAdded?['Added']:[]),'On this sequence','Actions'].map((label,i)=>
-            <th key={i} className="whitespace-nowrap border-r border-b border-current/10 px-2 py-2 text-left font-medium">{label}</th>)}</tr>
-        </thead>
+      <table style={{tableLayout:'fixed',width:columns.total,minWidth:'100%'}} ref={grid.table} {...grid.events} tabIndex={-1} aria-label="Primer spreadsheet" className="w-full border-separate border-spacing-0 text-[12px] [&_td]:border-b [&_td]:border-r [&_td]:border-current/10 [&_input]:h-8 [&_input]:px-2 [&_input]:outline-none [&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-teal">
+        {columns.colgroup}
+        <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-navy">{columns.header}</thead>
         <tbody>
           {shown.map((primer,index) => {
-            const hits = bindings.filter((b) => b.primerId === primer.id);
-            const already = doc?.primers.some((p) => p.oligoId === primer.id || p.sequence === primer.sequence) ?? false;
             return (
               <tr key={primer.id} className="hover:bg-current/5 focus-within:bg-teal/5"
+                onContextMenu={e=>{e.preventDefault();e.stopPropagation();setMenu({x:e.clientX,y:e.clientY,row:primer});}}
                 data-moving={moving===index}
                 data-insert={moving!==null&&target===index&&moving!==index?(moving<index?'after':'before'):undefined}
                 onDragOver={e=>{
@@ -548,7 +561,8 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
                   e.preventDefault();e.stopPropagation();move(moving,index);setMoving(null);setTarget(null);
                 }}>
                 <td className="px-2">
-                  <button draggable aria-label={'Move '+primer.name} title="Drag to move or press Alt + ↑ / ↓"
+                  <button draggable aria-label={'Move '+primer.name}
+                    onClick={e=>{const rect=e.currentTarget.getBoundingClientRect();setMenu({x:rect.right,y:rect.bottom,row:primer});}} title="Drag to move or press Alt + ↑ / ↓"
                     className="flex cursor-grab! items-center gap-1 opacity-65 hover:opacity-100" data-hint="Drag to move or press Alt + ↑ / ↓"
                     onDragStart={e=>{
                       e.dataTransfer.setData('application/x-ligate-row',primer.id);
@@ -562,51 +576,23 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
                     <span aria-hidden>⠿</span>{index+1}
                   </button>
                 </td>
-                <td><input className="w-32 bg-transparent" aria-label={`Name of ${primer.name}`}
-                  value={primer.name} onChange={e=>onChange(primer.id,{name:e.target.value})}/></td>
-                <td><input className="seq-mono w-72 bg-transparent" aria-label={`Sequence of ${primer.name}`}
-                  value={primer.sequence} onChange={e=>{
-                    if(/[^ACGTURYSWKMBDHVN\s]/i.test(e.target.value)){setError('Check the sequence letters.');return;}
-                    setError('');onChange(primer.id,{sequence:normalizeSeq(e.target.value).replace(/U/g,'T')});
-                  }}/></td>
-                <td><input className="w-36 bg-transparent" aria-label={`Notes of ${primer.name}`} value={primer.notes??''}
-                  onChange={e=>onChange(primer.id,{notes:e.target.value})}/></td>
-                {columns.map(key=><td key={key}><input className="w-32 bg-transparent" aria-label={key+' of '+primer.name}
-                  value={primer.fields&&Object.hasOwn(primer.fields,key)?primer.fields[key]:''}
-                  onChange={e=>onChange(primer.id,{fields:{...primer.fields,[key]:e.target.value}})}/></td>)}
-                <td className="px-3 py-1 whitespace-nowrap">{primer.sequence.length} nt</td>
-                <td className="px-3 py-1 whitespace-nowrap">{meltingTemp(primer.sequence).toFixed(1)} °C</td>
-                {showAdded && (
-                  <td className="px-3 py-1 whitespace-nowrap opacity-70">{formatAdded(primer.addedAt)}</td>
-                )}
-                <td className="px-3 py-1">
-                  {hits.length === 0 ? (
-                    <span className="opacity-50">no site</span>
-                  ) : (
-                    hits.map((b, i) => (
-                      <button
-                        key={i}
-                        className="mr-2 underline decoration-dotted underline-offset-2 hover:text-teal"
-                        onClick={() => onSelect({ start: b.start, end: b.end, strand: b.strand as Strand })}
-                      >
-                        {`${formatBases(b.start + 1)} ${b.strand === 1 ? '\u2192' : '\u2190'}`}
-                      </button>
-                    ))
-                  )}
-                </td>
-                <td className="px-3 py-1 text-right whitespace-nowrap">
-                  <button
-                    className="mr-2 underline decoration-dotted underline-offset-2 hover:text-teal disabled:no-underline disabled:opacity-40"
-                    disabled={doc === null || already}
-                    onClick={() => onUse(primer.id)}
-                  >
-                    {already ? 'on the sequence' : 'add to sequence'}
-                  </button>
-                  <button className="opacity-45 hover:opacity-100" aria-label={`Remove ${primer.name}`}
-                          onClick={() => onRemove(primer.id)}>
-                    ×
-                  </button>
-                </td>
+                {columns.visible.map(({key,label})=>{
+                  const value=cellValue(primer,key);
+                  if(['length','tm','date'].includes(key))return <td key={key} className="truncate px-2">
+                    {key==='length'?value+' nt':key==='tm'?globalThis.Number(value).toFixed(1)+' °C':formatAdded(primer.addedAt)}
+                  </td>;
+                  return <td key={key}><input className={'w-full bg-transparent '+(key==='sequence'?'seq-mono':'')}
+                    aria-label={(key==='sequence'?'Sequence':label)+' of '+primer.name}
+                    value={value} onChange={e=>{
+                      const text=e.target.value;
+                      if(key==='sequence'){
+                        if(/[^ACGTURYSWKMBDHVN\s]/i.test(text)){setError('Check the sequence letters.');return;}
+                        setError('');onChange(primer.id,{sequence:normalizeSeq(text).replace(/U/g,'T')});
+                      }else if(key.startsWith('field:'))onChange(primer.id,{fields:{...primer.fields,[label]:text}});
+                      else onChange(primer.id,{[key]:text});
+                    }}/></td>;
+                })}
+                <td/>
               </tr>
             );
           })}
@@ -619,20 +605,17 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
                 if(!e.currentTarget.contains(e.relatedTarget)&&ready)add(draft);
               }}>
               <td className="px-2 text-center opacity-60">{shown.length+index+1}</td>
-              <td><input className="w-32 bg-transparent" placeholder="New primer name"
-                aria-label={label+'name'} value={draft.name}
-                onChange={e=>editDraft(draft.key,{name:e.target.value})}/></td>
-              <td><input className="seq-mono w-72 bg-transparent" placeholder="Paste its bases"
-                aria-label={label+'sequence'} value={draft.sequence}
-                onChange={e=>editDraft(draft.key,{sequence:e.target.value})}/></td>
-              <td><input className="w-36 bg-transparent" aria-label={label+'notes'} value={draft.notes}
-                onChange={e=>editDraft(draft.key,{notes:e.target.value})}/></td>
-              {columns.map(key=><td key={key}><input className="w-32 bg-transparent"
-                aria-label={label+key} value={draft.fields[key]??''}
-                onChange={e=>editDraft(draft.key,{fields:{...draft.fields,[key]:e.target.value}})}/></td>)}
-              <td className="px-3 opacity-60">{ready?draft.sequence.trim().length+' nt':''}</td>
-              <td/>{showAdded&&<td/>}<td/>
-              <td className="px-3 text-right">
+              {columns.visible.map(({key,label:heading})=>{
+                if(key==='length')return <td key={key} className="px-2 opacity-60">{ready?draft.sequence.trim().length+' nt':''}</td>;
+                if(key==='date'||key==='tm')return <td key={key}/>;
+                const custom=key.startsWith('field:');
+                const value=custom?(Object.hasOwn(draft.fields,heading)?draft.fields[heading]:''):draft[key as 'name'|'sequence'|'notes'];
+                return <td key={key}><input className={'w-full bg-transparent '+(key==='sequence'?'seq-mono':'')}
+                  placeholder={key==='name'?'New primer name':key==='sequence'?'Paste its bases':undefined}
+                  aria-label={label+(custom?heading:key)} value={value}
+                  onChange={e=>editDraft(draft.key,custom?{fields:{...draft.fields,[heading]:e.target.value}}:{[key]:e.target.value})}/></td>;
+              })}
+              <td className="text-center">
                 {ready&&<button className="text-teal underline" onMouseDown={e=>e.preventDefault()}
                   onClick={()=>add(draft)}>add</button>}
               </td>
@@ -642,9 +625,33 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
       </table>
       </div>
 
+      {columns.modal}
+      {menu&&<ActionMenu label="Primer actions" x={menu.x} y={menu.y} close={()=>setMenu(undefined)} actions={[
+        {label:'Copy',run:async()=>{
+          try {
+            await navigator.clipboard.writeText(columns.visible.map(c=>cellValue(menu.row,c.key)).join('\t'));
+            store.say('Row copied to clipboard');
+          }catch{setError('Clipboard unavailable. Check clipboard permissions.');}
+        }},
+        {label:'Duplicate',run:()=>store.duplicateOligo(menu.row.id)},
+        {label:'Attach to sequence…',run:()=>setAction({kind:'Attach',row:menu.row,to:store.active()?.id??store.documents[0]?.id??''})},
+        {label:'Move to repository…',run:()=>setAction({kind:'Move',row:menu.row,to:destinations.find(d=>d.id!==scope)?.id??''})},
+        {label:'Delete',run:()=>setAction({kind:'Delete',row:menu.row,to:''})},
+      ]}/>}
+      {action&&<Modal title={action.kind+' '+action.row.name} onClose={()=>setAction(undefined)}
+        footer={<><button className={buttonClass} onClick={()=>setAction(undefined)}>Cancel</button>
+          <button className={primaryButtonClass} disabled={action.kind!=='Delete'&&!options.some(o=>o.id===action.to&&!o.disabled)}
+            onClick={apply}>{action.kind}</button></>}>
+        {action.kind==='Delete'?<p>Remove this row from the library? Attached copies will stay on their sequences and will no longer be linked.</p>
+          :options.length?<label>{action.kind==='Attach'?'DNA sequence':'Destination repository'}
+            <select className={inputClass} value={action.to} onChange={e=>setAction({...action,to:e.target.value})}>
+              {options.map(o=><option key={o.id} disabled={o.disabled} value={o.id}>{o.name}{o.disabled?' (already present)':''}</option>)}
+            </select></label>
+          :<p>{action.kind==='Attach'?'Open a DNA sequence first.':'Create a project or assign a primer folder first.'}</p>}
+      </Modal>}
       <footer className="flex flex-wrap gap-2 px-3 py-2 text-xs opacity-65">
         <span>Primer repository</span> · <span>{oligos.length} kept</span>
-        <span className="ml-auto">Drag cells to select · Drag row numbers to reorder</span>
+        <span className="ml-auto">Drag cells to select · Drag row numbers to reorder · Right-click for actions</span>
       </footer>
     </section>
   );

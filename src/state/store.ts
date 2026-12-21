@@ -140,12 +140,13 @@ interface AppState {
   canUndo: () => boolean;
   canRedo: () => boolean;
   addOligos: (primers: Primer[]) => void;
+  duplicateOligo: (id:string) => void;
   removeOligo: (id: string) => void;
   arrangeOligos: (ids:string[],manual:boolean) => void;
   /** Change a repository primer, and every sequence that uses it with it. */
-  updateOligo: (id: string, changes: { name?: string; sequence?: string; notes?: string; fields?:Record<string,string> }) => void;
+  updateOligo: (id: string, changes: { repositoryId?:string; manualOrder?:boolean; name?: string; sequence?: string; notes?: string; fields?:Record<string,string> }) => void;
   /** Put a repository primer on the sequence now open, as the same object. */
-  usePrimerHere: (oligoId: string) => void;
+  usePrimerHere: (oligoId: string, documentId?:string) => void;
   destinationId:string|null;
   selectFolder:(id:string|null)=>void;
   renameItem:(id:string,name:string)=>void;
@@ -668,7 +669,23 @@ export const useStore = create<AppState>((rawSet, get) => {
       ? {...byId.get(ids[next++]!)!,manualOrder:manual||undefined} : row)};
   }),
 
-  removeOligo: (id) => set((s) => ({ oligos: s.oligos.filter((o) => o.id !== id) })),
+  // Only an explicit duplicate may bypass the importer's sequence deduplication.
+  duplicateOligo: id=>set(s=>{
+    const original=s.oligos.find(p=>p.id===id);
+    if(!original)return s;
+    const names=new Set(s.oligos.filter(p=>p.repositoryId===original.repositoryId).map(p=>p.name));
+    let name=original.name+' copy';
+    for(let n=2;names.has(name);n++)name=original.name+' copy '+n;
+    const copyId=newId('oligo');
+    const copy={...original,id:copyId,oligoId:copyId,name,site:undefined,pairId:undefined,addedAt:new Date().toISOString()};
+    return {oligos:s.oligos.flatMap(p=>p===original?[p,copy]:[p])};
+  }),
+
+  removeOligo: id=>set(s=>({
+    oligos:s.oligos.filter(p=>p.id!==id),
+    documents:s.documents.map(d=>d.primers.some(p=>p.oligoId===id)
+      ? {...d,primers:d.primers.map(p=>p.oligoId===id?{...p,oligoId:undefined,repositoryId:undefined}:p)} : d),
+  })),
 
   updateOligo: (id, changes) =>
     set((s) => ({
@@ -679,8 +696,8 @@ export const useStore = create<AppState>((rawSet, get) => {
       }),
     })),
 
-  usePrimerHere: (oligoId) => {
-    const doc = get().active();
+  usePrimerHere: (oligoId,documentId) => {
+    const doc = documentId ? get().documents.find(d=>d.id===documentId) : get().active();
     const oligo = get().oligos.find((o) => o.id === oligoId);
     if (!doc || !oligo) return;
     if (doc.primers.some((p) => p.oligoId === oligoId)) return;

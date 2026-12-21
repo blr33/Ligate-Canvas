@@ -523,17 +523,13 @@ export default function App() {
       {!workspacePath&&<button className="text-[11px] underline" onClick={chooseFolder}>Set local workspace for {csvPath}</button>}
     </div>
                 <PrimerLibrary key={repositoryId??'global'}
-                  doc={doc}
-                  oligos={saved}
-                  onUse={store.usePrimerHere}
-                  onChange={store.updateOligo}
-                  onRemove={store.removeOligo}
+                  oligos={saved} scope={repositoryId??''}
+                  destinations={[{id:'',name:'Global'},...projects.map(f=>({id:f.id,name:directoryLabel(f.id)}))]}
                   onArrange={store.arrangeOligos}
                   onAdd={(name, sequence, notes, fields) => store.addOligos([{ id: newId('oligo'), name, sequence,notes,fields,repositoryId,
                     manualOrder:saved.some(p=>p.manualOrder)||undefined }])}
                   onImportText={text=>{setImportText(text);setDialog('oligos');}}
                   onExport={()=>download(oligosToCsv(saved),'Primers.csv')}
-                  onSelect={store.select}
                 />
   </div>;
 
