@@ -1,0 +1,11 @@
+{
+  "name": "Ligate Canvas",
+  "tagline": "Open-source plasmid and DNA sequence design",
+  "bundleId": "org.ligate.canvas",
+  "colors": {
+    "navy": "#213B38",
+    "coral": "#E57543",
+    "amber": "#FFE052",
+    "teal": "#166153"
+  }
+}

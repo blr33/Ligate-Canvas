@@ -1,0 +1,135 @@
+import {test,expect,type Page} from '@playwright/test';
+
+test.beforeEach(async({page})=>{
+  await page.goto('/');
+  await page.locator('[data-record-tab]').first().waitFor();
+});
+
+async function drop(page:Page,selector:string,file:string,base64:string){
+  const transfer=await page.evaluateHandle(({file,base64})=>{
+    const dt=new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],file));
+    return dt;
+  },{file,base64});
+  await page.locator(selector).dispatchEvent('drop',{dataTransfer:transfer});
+}
+
+test('import a folder tree with a sequence, attachment and unsafe path as one step',async({page})=>{
+  await drop(page,'[aria-label="Import ZIP or folder"]','Archive.zip','UEsDBBQAAAAIAAAAIQBJwAZBFgAAABQAAAAVAAAARm9sZGVyL05vdGVzL2ZpbGUuY3N280vMTdUJS8wpTeVKrUjMLchJ1TEEAFBLAwQUAAAACAAAACEAyo4cKQ8AAAAUAAAADQAAAEZvbGRlci9kb2MuZmGzC0pNzi9K4XJ0dg+BYQBQSwMEFAAAAAgAAAAhAAx+f9gGAAAABAAAAAkAAAAuLi91bnNhZmUrSS0uAQBQSwECFAMUAAAACAAAACEAScAGQRYAAAAUAAAAFQAAAAAAAAAAAAAAgAEAAAAARm9sZGVyL05vdGVzL2ZpbGUuY3N2UEsBAhQDFAAAAAgAAAAhAMqOHCkPAAAAFAAAAA0AAAAAAAAAAAAAAIABSQAAAEZvbGRlci9kb2MuZmFQSwECFAMUAAAACAAAACEADH5/2AYAAAAEAAAACQAAAAAAAAAAAAAAgAGDAAAALi4vdW5zYWZlUEsFBgAAAAADAAMAtQAAALAAAAAAAA==');
+  const modal=page.getByRole('dialog',{name:'Import project files'});
+  await expect(modal).toContainText('Skipped unsafe path');
+  await expect(modal).toContainText('Folder/Notes/file.csv');
+  await modal.getByRole('button',{name:'Import 2 records'}).click();
+  const folder=page.getByRole('button',{name:'Archive',exact:true});
+  await expect(folder).toBeVisible();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(folder).toHaveCount(0);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  await page.getByRole('complementary').getByText('file.csv',{exact:true}).click();
+  const pending=page.waitForEvent('download');
+  await page.getByText('Download original · file.csv').click();
+  expect((await pending).suggestedFilename()).toBe('file.csv');
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Collapse Notes',exact:true})).toBeVisible();
+});
+
+test('versions survive reload and open as independent copies',async({page})=>{
+  await page.keyboard.press('Control+Shift+n');
+  await page.getByLabel('Entry title').fill('First title');
+  await page.getByLabel('Entry text').fill('First version');
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.getByLabel('Entry title').fill('Second title');
+  await page.getByLabel('Note actions').click();
+  await page.getByRole('button',{name:'Save note',exact:true}).click();
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.reload();
+  await page.locator('[data-record-tab]').filter({hasText:'Second title'}).click({button:'right'});
+  await page.getByRole('menuitem',{name:'Version history'}).click();
+  const versions=page.getByRole('dialog').locator('li');
+  await expect(versions.first()).toContainText('Save ·');
+  await expect(versions.last()).toContainText('Autosave ·');
+  await versions.last().getByText('Open copy').click();
+  await expect(page.getByLabel('Entry title')).toHaveValue('First title restored');
+  await expect(page.getByLabel('Entry text')).toContainText('First version');
+});
+
+test('create forward primer shows errors, colors, and persisted placement',async({page})=>{
+  await page.locator('[data-line]').getByRole('button',{name:'lac promoter',exact:true}).first().click();
+  await page.getByRole('button',{name:'Create',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Primer',exact:true}).hover();
+  await page.getByRole('menuitem',{name:'Forward',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  const field=dialog.locator('textarea');
+  const original=await field.inputValue();
+  await expect(dialog).toContainText('Enter a primer name');
+  await dialog.getByLabel('Name',{exact:true}).fill('Pinned');
+  await field.fill(original.replace(/./g,x=>x==='A'?'T':'A'));
+  await expect(dialog).toContainText('No bases match');
+  await expect(dialog.getByRole('button',{name:'Add',exact:true})).toBeDisabled();
+  await field.fill('AAA'+original.slice(0,-2)+(original.at(-2)==='T'?'C':'T')+original.at(-1));
+  await expect(dialog.locator('[data-preview=tail]')).toHaveCount(3);
+  await expect(dialog.locator('[data-preview=mismatch]')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await expect(dialog).toContainText('1 base differs');
+  await dialog.getByRole('button',{name:'Add',exact:true}).click();
+  const hit=page.locator('[data-primer-id]').filter({hasText:'Pinned'});
+  await expect(hit.first()).toHaveAttribute('data-site-start','780');
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(hit.locator('[data-pairing=mismatch]')).toHaveCount(1);
+  await expect(hit.first()).toHaveAttribute('data-site-end','847');
+});
+
+test('sheet source, headings and extra columns are visible and searchable',async({page})=>{
+  await page.getByRole('button',{name:'Primers',exact:true}).click();
+  await page.getByText('Attach existing').click();
+  await page.getByLabel('Primer source').selectOption('file');
+  await page.getByLabel('Paste primer sheet').fill("Name\tSequence (5' -> 3')\tParent plasmid\tOrdered?\nExample\tacgtacgtacgt\tProject42\ty");
+  await expect(page.getByText('Clipboard / Pasted sheet')).toBeVisible();
+  await page.getByLabel('Filter primers').fill('Project42');
+  const table=page.getByRole('table',{name:'Primer sheet'});
+  await expect(table).toContainText('Ordered?');
+  await expect(table).toContainText('acgtacgtacgt');
+  await table.getByLabel('Attach Example').check();
+  await page.getByText('Attach selected (1)').click();
+  await page.getByRole('tab',{name:'Repository'}).click();
+  await expect(page.getByLabel('Name of Example')).toBeVisible();
+});
+
+test('launcher, alignment drop and new AA sequence reverse direction',async({page})=>{
+  await page.getByRole('navigation',{name:'Main'}).getByLabel('Create new').click();
+  await page.getByLabel('Search creation commands').fill('alignment');
+  await page.getByText('New DNA / RNA alignment',{exact:true}).click();
+  await drop(page,'[data-file-drop]','check.fasta',Buffer.from('>Dropped\nACGTACGTACGTACGTACGT').toString('base64'));
+  await expect(page.getByRole('checkbox',{name:/Dropped/})).toBeChecked();
+  await expect(page.locator('[data-record-tab]')).toHaveCount(1);
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('button',{name:'Create',exact:true}).click();
+  await page.getByRole('menuitem',{name:'New AA sequence'}).hover();
+  await page.getByRole('menuitem',{name:'Reverse',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('Reverse strand');
+});
+
+test('folder versions persist in the project and open independently',async({page})=>{
+  await page.evaluate(()=>Object.defineProperty(window,'showDirectoryPicker',{value:()=>navigator.storage.getDirectory()})&&true);
+  const folder=page.getByLabel('Set project folder');
+  await folder.click();
+  await expect(page.getByText('Saved',{exact:true})).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Saved',{exact:true})).toBeVisible();
+  page.once('dialog',d=>d.accept());
+  await folder.click();
+  await expect(page.getByText('Saved',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  const versions=page.getByRole('button',{name:'Open copy',exact:true});
+  await expect(versions).toHaveCount(2);
+  const tokens=await page.evaluate(async()=>{
+    const dir=await navigator.storage.getDirectory();
+    const file=await (await dir.getFileHandle('Ligate.project.json')).getFile();
+    return JSON.parse(await file.text()).versions.map((v:{token:string})=>v.token);
+  });
+  expect(tokens).toHaveLength(2);
+  expect(new Set(tokens).size).toBe(1);
+  await versions.last().click();
+  await expect(page.locator('[data-record-tab]').filter({hasText:'pDemo restored'})).toHaveCount(1);
+});
