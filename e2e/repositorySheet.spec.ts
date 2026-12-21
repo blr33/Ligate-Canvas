@@ -80,3 +80,28 @@ test('bulk upload accepts two clipboard columns without a header',async({page,co
   await expect(page.getByLabel('Name of AAAAAAAA')).toHaveValue('AAAAAAAA');
   await expect(page.getByLabel('Name of Second')).toHaveValue('Second');
 });
+
+test('bulk upload previews dropped CSV files before import',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Primer repository',exact:true}).click();
+  await page.getByText('Bulk upload',{exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Import primers'});
+  const zone=dialog.getByRole('button',{name:'Browse CSV or TSV'});
+  const drop=async(name:string)=>{
+    const dataTransfer=await page.evaluateHandle(filename=>{
+      const data=new DataTransfer();
+      data.items.add(new File(['Name,Sequence,Notes\nExample,ACGT,"One, two"'],filename,{type:'text/csv'}));
+      return data;
+    },name);
+    await zone.dispatchEvent('dragover',{dataTransfer});
+    await zone.dispatchEvent('drop',{dataTransfer});
+    await dataTransfer.dispose();
+  };
+  await drop('wrong.pdf');
+  await expect(dialog.getByRole('alert')).toContainText('Choose a CSV');
+  await drop('sheet.CSV');
+  await expect(dialog.getByText('Previewing sheet.CSV')).toBeVisible();
+  await expect(page.getByLabel('Name of Example')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Import 1 primer',exact:true}).click();
+  await expect(page.getByLabel('Notes of Example')).toHaveValue('One, two');
+});

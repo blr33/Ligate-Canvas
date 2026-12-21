@@ -124,7 +124,7 @@ nav[aria-label=Views]>button[aria-haspopup=menu]{background:var(--accent);color:
 .canvas-inspectors{display:flex;gap:6px;padding:4px 12px;border-bottom:1px solid var(--rule);background:var(--wash)}
 .canvas-inspectors button{font-size:12px;width:auto;height:30px;padding:0 8px;gap:7px;border-radius:6px;color:var(--muted);opacity:1}
 .canvas-inspectors button[aria-pressed=true]{background:var(--selected);color:var(--accent);font-weight:600}
-.canvas-inspectors svg{width:16px;height:16px}
+.canvas-inspectors svg{width:18px;height:18px}
 .canvas-inspector>div{background:var(--wash)}
 .canvas-library{flex:1;min-width:0;padding:26px 3%;overflow:auto}
 .canvas-library>div:first-child{border-bottom:1px solid var(--rule);padding-bottom:14px;margin-bottom:10px}

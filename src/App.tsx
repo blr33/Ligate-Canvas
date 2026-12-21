@@ -1529,23 +1529,38 @@ function DropButton({ label, items, up=false }: {
   );
 }
 
-/** Line icons for the right-hand bar. */
+/** Inspector glyphs share a 24-unit grid and inherit the selected tool's ink. */
+const panelGlyphs: Record<PanelTab, React.ReactNode> = {
+  features: <>
+    <path d="M3 4h10l8 8-9 9-9-9Z"/>
+    <circle cx="8" cy="9" r="1.6"/>
+  </>,
+  enzymes: <>
+    <path d="M2 8h6m6 0h8M2 16h8m6 0h6"/>
+    <path d="M12 3 9 12h6l-3 9" strokeWidth="2.4"/>
+  </>,
+  primers: <>
+    <path d="M2 18h20M4 6h13l4 3-4 3H4Z"/>
+    <path d="M6 12v3m4-3v3m4-3v3"/>
+  </>,
+  history: <>
+    <path d="M6 8v8m0-4h7a5 5 0 0 0 5-5"/>
+    <circle cx="6" cy="5" r="2.5"/>
+    <circle cx="6" cy="19" r="2.5"/>
+    <circle cx="18" cy="5" r="2.5"/>
+  </>,
+  alignments: <>
+    <rect x="9" y="3" width="6" height="18" rx="1.5"/>
+    <path d="M3 6h3m12 0h3M3 12h3m12 6h3M3 18h3M9 9h6M9 15h6"/>
+  </>,
+  export: <>
+    <path d="M13 3H4v18h13v-5M9 15 21 3m-7 0h7v7"/>
+  </>,
+};
+
 function PanelIcon({ tab }: { tab: PanelTab }) {
-  const common = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
-  switch (tab) {
-    case 'features':
-      // A bookmark.
-      return <svg {...common} fill="currentColor" stroke="none"><path d="M6 3h12v18l-6-4.5L6 21z" /></svg>;
-    case 'enzymes':
-      return <svg {...common}><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>;
-    case 'primers':
-      // Two opposed arrows: a forward and a reverse primer.
-      return <svg {...common}><path d="M4 8h15M15 4.5L19 8l-4 3.5M20 16H5M9 12.5L5 16l4 3.5" /></svg>;
-    case 'alignments':
-      return <svg {...common}><path d="M4 6h16M4 12h10M8 18h12" /></svg>;
-    case 'export':
-      return <svg {...common}><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>;
-    case 'history':
-      return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>;
-  }
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {panelGlyphs[tab]}
+  </svg>;
 }
