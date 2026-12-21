@@ -147,3 +147,41 @@ test('circle becomes an arc, tracks the selected feature, then shows selectable 
   await page.getByRole('button',{name:'Undo',exact:true}).click();
   await expect.poll(first).toBe(before);
 });
+
+test('drag selection stays inside its row and clears to a clean caret',async({page})=>{
+  const box=(await page.locator('[data-bases]').first().boundingBox())!;
+  const x=box.x+90, y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+110,y,{steps:6});
+  await page.mouse.up();
+  const edges=page.locator('[data-selection-edge]');
+  await expect(edges).toHaveCount(2);
+  expect(await edges.evaluateAll(els=>els.every(el=>{
+    const top=el.closest('[data-line]')!.getBoundingClientRect().top;
+    return Array.from(el.children).every(child=>child.getBoundingClientRect().top>=top);
+  }))).toBe(true);
+  await page.mouse.click(x,y);
+  await expect(page.locator('[data-selection-fill]')).toHaveCount(0);
+  await expect(page.locator('.seq-caret')).toHaveCount(1);
+});
+
+test('feature and cut labels share aligned rows before and after rotating the map',async({page})=>{
+  await page.getByRole('button',{name:'Plasmid',exact:true}).click();
+  const map=page.getByRole('img',{name:/Circular map/});
+  const mcs=map.getByText('MCS',{exact:true});
+  await expect(mcs).toBeVisible();
+  for(const deltaY of [0,395]){
+    if(deltaY){
+      const before=await mcs.getAttribute('y');
+      await map.dispatchEvent('wheel',{deltaY});
+      await expect(mcs).not.toHaveAttribute('y',before!);
+    }
+    for(const side of ['left','right']){
+      const rows=await map.locator('[data-map-label='+side+'] text').evaluateAll(els=>
+        els.map(el=>({x:el.getAttribute('x'),y:Number(el.getAttribute('y'))})).sort((a,b)=>a.y-b.y));
+      expect(new Set(rows.map(r=>r.x)).size).toBe(1);
+      for(let i=1;i<rows.length;i++)expect(rows[i]!.y-rows[i-1]!.y).toBeGreaterThanOrEqual(17.99);
+    }
+  }
+});

@@ -476,7 +476,7 @@ export default function SequenceView({
                     if ((left ? highlight.from : highlight.to) !== selection[side]) return null;
                     return <span key={side} title={String(left?selection.start+1:selection.end)} data-selection-edge={side}
                       className={`absolute inset-y-0 w-[2px] bg-teal ${left?'left-0':'right-0'}`}>
-                      <span className="absolute -top-1 left-1/2 -translate-x-1/2 selection-dot pointer-events-auto cursor-ew-resize"
+                      <span className="absolute top-0 h-[5px] w-[8px] left-1/2 -translate-x-1/2 pointer-events-auto cursor-ew-resize"
                         onMouseDown={e=>{
                           if(e.button!==0)return;
                           e.stopPropagation();
