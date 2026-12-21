@@ -1,0 +1,105 @@
+import {useEffect,useState} from 'react';
+import {useStore,type Tracked} from '../state/store';
+import {readRecord,type Project,type Version} from './projectFiles';
+
+let project:Project|null=null;
+const changed='ligate-versions';
+export function archiveChanged(target:Project|null){
+  project=target;
+  window.dispatchEvent(new Event(changed));
+}
+export function manualSave(){window.dispatchEvent(new Event('ligate-save'));}
+
+async function database(){
+  return new Promise<IDBDatabase>((resolve,reject)=>{
+    const request=indexedDB.open('ligate-versions',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('records');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>resolve(request.result);
+  });
+}
+
+let previous=new Map<string,string>();
+let previousKeys=new Map<string,string[]>();
+export function rememberLocal(data:Tracked){
+  previous=new Map([...data.documents,...data.proteins,...data.notes].map(item=>[item.id,JSON.stringify(item)]));
+}
+export async function archiveLocal(data:Tracked,manual:string|null){
+  const db=await database();
+  const tx=db.transaction('records','readwrite');
+  const next=new Map<string,string>();
+  const keys=new Map(previousKeys);
+  const at=new Date().toISOString();
+  for(const item of [...data.documents,...data.proteins,...data.notes]){
+    const raw=JSON.stringify(item);
+    next.set(item.id,raw);
+    if(raw===previous.get(item.id)&&manual!==item.id)continue;
+    const key=[item.id,at,crypto.randomUUID(),manual===item.id?'Save':'Autosave',item.name];
+    const reuse=raw===previous.get(item.id)?keys.get(item.id):undefined;
+    tx.objectStore('records').add(reuse??raw,key);
+    if(!reuse)keys.set(item.id,key);
+  }
+  db.close();
+  await new Promise<void>((resolve,reject)=>{
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(tx.error);
+  });
+  previous=next;previousKeys=keys;
+}
+async function localRequest<T>(request:(store:IDBObjectStore)=>IDBRequest<T>){
+  const db=await database();
+  const result=request(db.transaction('records').objectStore('records'));
+  db.close();
+  return new Promise<T>((resolve,reject)=>{
+    result.onsuccess=()=>resolve(result.result);
+    result.onerror=()=>reject(result.error);
+  });
+}
+async function list(id:string):Promise<Version[]>{
+  if(project)return project.versions.filter(v=>v.id===id);
+  const keys=await localRequest(store=>store.getAllKeys(IDBKeyRange.bound([id],[id,[]])));
+  return keys.map(key=>{
+    const [,at,token,mode,name]=key as string[];
+    return {id,at:at!,token:token!,mode:mode!,name:name!};
+  });
+}
+
+export function Versions({id,close}:{id:string;close?:()=>void}){
+  const [rows,setRows]=useState<Version[]>([]);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let request=0;
+    const refresh=()=>{
+      const current=++request;
+      list(id).then(result=>{if(current===request)setRows(result.slice().reverse());})
+        .catch(()=>setError('Version history is unavailable.'));
+    };
+    refresh();
+    window.addEventListener(changed,refresh);
+    return ()=>{request++;window.removeEventListener(changed,refresh);};
+  },[id]);
+  async function open(v:Version){
+    try{
+      const source=project;
+      const value=source?await source.readVersion(v):await localRequest<string|string[]>(s=>s.get([id,v.at,v.token,v.mode,v.name]));
+      const raw=Array.isArray(value)?await localRequest<string>(s=>s.get(value)):value;
+      if(!raw || source!==project)throw Error();
+      const item=readRecord(raw);
+      if(item.id!==id)throw Error();
+      useStore.getState().copyItem(id,item.name+' restored',undefined,item);
+      close?.();
+    }catch{setError('Could not open this version. The current record is unchanged.');}
+  }
+  return <section className="border-b border-current/10 p-3">
+    <h3 className="font-semibold">Saved versions</h3>
+    <p className="my-1 text-[11px] opacity-65">{project?project.disk.name+' / Ligate versions':'Local browser storage'} · Opens as a separate copy</p>
+    {error && <p role="alert">{error}</p>}
+    {!rows.length && <p className="py-2 opacity-65">No saved versions yet.</p>}
+    <ol className="max-h-[38vh] overflow-auto">{rows.filter(v=>v.id===id).map(v=>
+      <li key={v.at+v.token} className="flex items-center gap-2 border-t border-current/10 py-2">
+        <div className="min-w-0 flex-1"><div>{v.mode} · {new Date(v.at).toLocaleString()}</div>
+          <div className="truncate opacity-60">{v.name}</div></div>
+        <button className="text-teal hover:underline" onClick={()=>void open(v)}>Open copy</button>
+      </li>)}</ol>
+  </section>;
+}
