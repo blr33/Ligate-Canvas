@@ -166,3 +166,9 @@ nav[aria-label=Views]>button[aria-haspopup=menu]{background:var(--accent);color:
 @container (max-width:850px){.canvas-outline{display:none}}
 @container (max-width:680px){.canvas-key{display:none}.canvas-overview{border-right:0;border-bottom:1px solid var(--rule)}}
 @media(max-height:690px){.canvas-key{display:none}}
+
+[aria-label="Primer spreadsheet"] td[data-range] {background:var(--selected);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+[aria-label="Primer spreadsheet"] td:first-child{position:sticky;left:0;background:var(--wash);z-index:1}
+[aria-label="Primer spreadsheet"] tr[data-moving=true] td{opacity:.45}
+[aria-label="Primer spreadsheet"] tr[data-insert=before] td{border-top:2px solid var(--accent)}
+[aria-label="Primer spreadsheet"] tr[data-insert=after] td{border-bottom:2px solid var(--accent)}

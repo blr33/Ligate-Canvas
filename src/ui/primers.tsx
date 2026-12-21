@@ -1,3 +1,4 @@
+import {useSheetRange} from './SheetRange';
 import {usePreferences} from './Settings';
 import {RepositoryDestination} from './RepositoryContext';
 import { useMemo, useRef, useState } from 'react';
@@ -403,29 +404,28 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
   );
 }
 
-/**
- * The repository: one table for the whole app, a row per primer. Rows are
- * kept in the order a person reads names, so oBLR215 sits between oBLR214
- * and oBLR216 whenever it was added. A name or a sequence can be corrected
- * here and every map using that primer follows, because it is the same
- * primer rather than a copy. A table of primers can be dropped straight on.
- */
-export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, onImportText, onExport, onSelect }: {
+type DraftRow={key:number;name:string;sequence:string;notes:string;fields:Record<string,string>};
+const blankRow=(key:number):DraftRow=>({key,name:'',sequence:'',notes:'',fields:{}});
+const emptyRow=(row:DraftRow)=>!row.name&&!row.sequence&&!row.notes&&!Object.values(row.fields).some(Boolean);
+
+export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, onArrange, onImportText, onExport, onSelect }: {
   doc: DnaSequence | null;
   oligos: Primer[];
   onUse: (oligoId: string) => void;
   onChange: (id: string, changes: { name?: string; sequence?: string;notes?:string;fields?:Record<string,string> }) => void;
   onRemove: (id: string) => void;
-  onAdd: (name: string, sequence: string,notes:string) => void;
+  onAdd: (name: string, sequence: string,notes:string,fields:Record<string,string>) => void;
+  onArrange: (ids:string[],manual:boolean) => void;
   onImportText: (text: string) => void;
   onExport: () => void;
   onSelect: (selection: Selection) => void;
 }) {
   const [query, setQuery] = useState('');
   const showAdded=usePreferences(s=>s.dates);
-  const [draftName, setDraftName] = useState('');
-  const [draftSequence, setDraftSequence] = useState('');
-  const [draftNotes,setDraftNotes]=useState('');
+  const [drafts,setDrafts]=useState([blankRow(0)]);
+  const [moving,setMoving]=useState<number|null>(null);
+  const [target,setTarget]=useState<number|null>(null);
+  const manual=oligos.some(row=>row.manualOrder);
   const [expanded,setExpanded]=useState(false);
   const [error,setError]=useState('');
   const columns=useMemo(()=>[...new Set(oligos.flatMap(p=>Object.keys(p.fields??{})))],[oligos]);
@@ -436,26 +436,45 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
     const matching = oligos.filter(
       (o) => [o.name,o.sequence,o.notes??'',...Object.values(o.fields??{})].some(value=>value.toLowerCase().includes(needle)),
     );
-    return sortByName(matching, (o) => o.name);
-  }, [oligos, query]);
+    return manual?matching:sortByName(matching, (o) => o.name);
+  }, [oligos, query, manual]);
 
   const bindings = useMemo(() => (doc ? findBindings(doc, shown) : []), [doc, shown]);
-  const cleanDraft = normalizeSeq(draftSequence).replace(/U/g, 'T');
-
-  const add = () => {
-    if (cleanDraft === '') return;
-    if(!/^[ACGTURYSWKMBDHVN\s]+$/i.test(draftSequence)){setError('Check the sequence letters.');return;}
-    if(oligos.some(p=>p.sequence===cleanDraft)){setError('This sequence already exists in this repository.');return;}
-    onAdd(draftName.trim() === '' ? `Oligo ${oligos.length + 1}` : draftName.trim(), cleanDraft,draftNotes);
-    setDraftNotes('');setError('');setQuery('');
-    setDraftName('');
-    setDraftSequence('');
-  };
+  const grid=useSheetRange(shown.map(p=>p.id).join(',')+'|'+columns.join(',')+showAdded);
+  function move(from:number,to:number){
+    if(from===to||to<0||to>=shown.length)return;
+    const ids=shown.map(p=>p.id);
+    ids.splice(to,0,ids.splice(from,1)[0]!);
+    // Preserve filtered-out records in their existing slots.
+    const visible=new Set(ids);
+    const all=manual?oligos:sortByName(oligos,p=>p.name);
+    let i=0;
+    onArrange(all.map(row=>visible.has(row.id)?ids[i++]!:row.id),true);
+  }
+  function editDraft(key:number,changes:Partial<DraftRow>){
+    setError('');
+    setDrafts(previous=>{
+      const next=previous.map(d=>d.key===key?{...d,...changes}:d);
+      const last=next[next.length-1]!;
+      if(!emptyRow(last))next.push(blankRow(last.key+1));
+      else if(next.length>1 && next[next.length-2]!.key===key && emptyRow(next[next.length-2]!))next.pop();
+      return next;
+    });
+  }
+  function add(d:DraftRow){
+    const clean=normalizeSeq(d.sequence).replace(/U/g,'T');
+    if(!clean||!/^[ACGTURYSWKMBDHVN\s]+$/i.test(d.sequence)){setError('Check the sequence letters.');return;}
+    if(oligos.some(p=>p.sequence===clean)){setError('This sequence already exists in this repository.');return;}
+    onAdd(d.name.trim()||`Oligo ${oligos.length+1}`,clean,d.notes,d.fields);
+    setDrafts(previous=>previous.filter(row=>row.key!==d.key));
+    setError('');setQuery('');
+  }
 
   return (
     <section
       aria-label="Repository spreadsheet"
       onKeyDown={e=>{
+        if(e.defaultPrevented)return;
         if(e.key==='Escape'&&expanded){setExpanded(false);return;}
         if(!(e.target instanceof HTMLInputElement)||!e.target.closest('tbody'))return;
         const cell=e.target.closest('td')!;
@@ -497,6 +516,7 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
           <summary className="cursor-pointer list-none p-1" aria-label="Repository actions">•••</summary>
           <div className="absolute right-0 z-20 grid w-32 rounded border border-current/10 bg-white p-1 shadow-lg dark:bg-navy-700"
             onClick={e=>e.currentTarget.closest('details')!.open=false}>
+            <button className="p-2 text-left hover:bg-current/5" onClick={()=>onArrange(sortByName(oligos,p=>p.name).map(p=>p.id),false)}>Sort by name</button>
             <button className="p-2 text-left hover:bg-current/5" onClick={()=>usePreferences.setState({dates:!showAdded})}>
               {showAdded?'Hide dates':'Show dates'}
             </button>
@@ -506,7 +526,7 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
       </header>
       {error&&<p className="px-3 py-1 text-red-600" role="alert">{error}</p>}
       <div className="max-h-[55vh] overflow-auto border-y border-current/15">
-      <table aria-label="Primer spreadsheet" className="w-full border-separate border-spacing-0 text-[12px] [&_td]:border-b [&_td]:border-r [&_td]:border-current/10 [&_input]:h-8 [&_input]:px-2 [&_input]:outline-none [&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-teal">
+      <table ref={grid.table} {...grid.events} tabIndex={-1} aria-label="Primer spreadsheet" className="w-full border-separate border-spacing-0 text-[12px] [&_td]:border-b [&_td]:border-r [&_td]:border-current/10 [&_input]:h-8 [&_input]:px-2 [&_input]:outline-none [&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-teal">
         <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-navy">
           <tr>{['#','Name','Sequence (5′ → 3′)','Notes',...columns,'Length','Tm',...(showAdded?['Added']:[]),'On this sequence','Actions'].map((label,i)=>
             <th key={i} className="whitespace-nowrap border-r border-b border-current/10 px-2 py-2 text-left font-medium">{label}</th>)}</tr>
@@ -516,8 +536,32 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
             const hits = bindings.filter((b) => b.primerId === primer.id);
             const already = doc?.primers.some((p) => p.oligoId === primer.id || p.sequence === primer.sequence) ?? false;
             return (
-              <tr key={primer.id} className="hover:bg-current/5 focus-within:bg-teal/5">
-                <td className="bg-current/5 px-2 text-right opacity-60">{index+1}</td>
+              <tr key={primer.id} className="hover:bg-current/5 focus-within:bg-teal/5"
+                data-moving={moving===index}
+                data-insert={moving!==null&&target===index&&moving!==index?(moving<index?'after':'before'):undefined}
+                onDragOver={e=>{
+                  if(moving===null)return;
+                  e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setTarget(index);
+                }}
+                onDrop={e=>{
+                  if(moving===null)return;
+                  e.preventDefault();e.stopPropagation();move(moving,index);setMoving(null);setTarget(null);
+                }}>
+                <td className="px-2">
+                  <button draggable aria-label={'Move '+primer.name} title="Drag to move or press Alt + ↑ / ↓"
+                    className="flex cursor-grab! items-center gap-1 opacity-65 hover:opacity-100" data-hint="Drag to move or press Alt + ↑ / ↓"
+                    onDragStart={e=>{
+                      e.dataTransfer.setData('application/x-ligate-row',primer.id);
+                      e.dataTransfer.effectAllowed='move';setMoving(index);
+                    }}
+                    onDragEnd={()=>{setMoving(null);setTarget(null);}}
+                    onKeyDown={e=>{
+                      if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;
+                      e.preventDefault();move(index,index+(e.key==='ArrowUp'?-1:1));
+                    }}>
+                    <span aria-hidden>⠿</span>{index+1}
+                  </button>
+                </td>
                 <td><input className="w-32 bg-transparent" aria-label={`Name of ${primer.name}`}
                   value={primer.name} onChange={e=>onChange(primer.id,{name:e.target.value})}/></td>
                 <td><input className="seq-mono w-72 bg-transparent" aria-label={`Sequence of ${primer.name}`}
@@ -567,53 +611,40 @@ export function PrimerLibrary({ doc, oligos, onUse, onChange, onRemove, onAdd, o
             );
           })}
 
-          <tr className="border-t border-current/10">
-            <td className="px-2 text-center opacity-60">+</td>
-            <td>
-              <input
-                className="w-32 bg-transparent px-2 py-0.5 outline-none focus:bg-teal/10"
-                placeholder="New primer name"
-                aria-label="New primer name"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
-              />
-            </td>
-            <td className="px-1 py-1">
-              <input
-                className="seq-mono w-72 bg-transparent px-2 py-0.5 outline-none focus:bg-teal/10"
-                placeholder="Paste its bases"
-                aria-label="New primer sequence"
-                value={draftSequence}
-                onChange={(e) => setDraftSequence(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
-              />
-            </td>
-            <td><input aria-label="New primer notes" className="w-full bg-transparent" value={draftNotes}
-              onChange={e=>setDraftNotes(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')add();}}/></td>
-            {columns.map(key=><td key={key}/>)}
-            <td className="px-3 py-1 opacity-55">{cleanDraft.length > 0 ? `${cleanDraft.length} nt` : ''}</td>
-            <td className="px-3 py-1 opacity-55">
-              {cleanDraft.length > 7 ? `${meltingTemp(cleanDraft).toFixed(1)} °C` : ''}
-            </td>
-            {showAdded && <td />}
-            <td />
-            <td className="px-3 py-1 text-right">
-              <button
-                className="underline decoration-dotted underline-offset-2 hover:text-teal disabled:no-underline disabled:opacity-40"
-                disabled={cleanDraft === ''}
-                onClick={add}
-              >
-                add
-              </button>
-            </td>
-          </tr>
+          {drafts.map((draft,index)=>{
+            const label=index===0?'New primer ':'Draft '+(index+1)+' ';
+            const ready=!!draft.sequence.trim();
+            return <tr key={'draft-'+draft.key} data-draft={draft.key}
+              onBlur={e=>{
+                if(!e.currentTarget.contains(e.relatedTarget)&&ready)add(draft);
+              }}>
+              <td className="px-2 text-center opacity-60">{shown.length+index+1}</td>
+              <td><input className="w-32 bg-transparent" placeholder="New primer name"
+                aria-label={label+'name'} value={draft.name}
+                onChange={e=>editDraft(draft.key,{name:e.target.value})}/></td>
+              <td><input className="seq-mono w-72 bg-transparent" placeholder="Paste its bases"
+                aria-label={label+'sequence'} value={draft.sequence}
+                onChange={e=>editDraft(draft.key,{sequence:e.target.value})}/></td>
+              <td><input className="w-36 bg-transparent" aria-label={label+'notes'} value={draft.notes}
+                onChange={e=>editDraft(draft.key,{notes:e.target.value})}/></td>
+              {columns.map(key=><td key={key}><input className="w-32 bg-transparent"
+                aria-label={label+key} value={draft.fields[key]??''}
+                onChange={e=>editDraft(draft.key,{fields:{...draft.fields,[key]:e.target.value}})}/></td>)}
+              <td className="px-3 opacity-60">{ready?draft.sequence.trim().length+' nt':''}</td>
+              <td/>{showAdded&&<td/>}<td/>
+              <td className="px-3 text-right">
+                {ready&&<button className="text-teal underline" onMouseDown={e=>e.preventDefault()}
+                  onClick={()=>add(draft)}>add</button>}
+              </td>
+            </tr>;
+          })}
         </tbody>
       </table>
       </div>
 
-      <footer className="flex gap-2 px-3 py-2 text-xs opacity-65">
+      <footer className="flex flex-wrap gap-2 px-3 py-2 text-xs opacity-65">
         <span>Primer repository</span> · <span>{oligos.length} kept</span>
+        <span className="ml-auto">Drag cells to select · Drag row numbers to reorder</span>
       </footer>
     </section>
   );

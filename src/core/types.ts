@@ -20,6 +20,8 @@ export interface Feature {
 }
 
 export interface Primer {
+  /** When set, the repository array carries the user-defined row order. */
+  manualOrder?: boolean;
   /** Absent for the global repository in this workspace. */
   repositoryId?:string;
   /** Additional columns retained from the repository spreadsheet. */
