@@ -184,7 +184,7 @@ export function composition(seq: string): CompositionRow[] {
  * in colour, and the stop codon in red.
  */
 export const RESIDUE_COLORS: Record<string, string> = {
-  A: '#B7C7DE', V: '#A6BBD8', L: '#93AFD2', I: '#819FC9', M: '#6F93C4', // nonpolar
+  A: '#B7C7DE', V: '#A6BBD8', L: '#93AFD2', I: '#819FC9', M: '#FFE052', // nonpolar
   F: '#B0A4F2', W: '#9B8DF0', Y: '#8C7BEA', // aromatic
   S: '#6FD8C4', T: '#4FCDB4', N: '#36BFA5', Q: '#22A892', // polar
   D: '#FF8D7D', E: '#FF6B57', // acidic

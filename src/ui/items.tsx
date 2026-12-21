@@ -1,4 +1,4 @@
-import { startStyle } from './translationMarker';
+import { methionineStyle } from './translationMarker';
 import {NoteImage,readImage} from './NoteImage';
 import { useStore } from '../state/store';
 import { NoteTable } from './NoteTable';
@@ -224,9 +224,9 @@ export function TranslateDialog({ doc, selection, onClose, onCreate }: {
           : `${protein.length} residues from ${region.label}, ${formatBases(dna.length)} bases read in frame.`}
       </p>
       <pre className="max-h-32 overflow-auto rounded border border-current/10 bg-current/3 p-2 font-mono text-[11px] whitespace-pre-wrap break-all">
-        {preview.startsWith('M')
-          ? <><span style={startStyle} title="Start codon · Methionine">M</span>{preview.slice(1)}</>
-          : preview || '—'}
+        {preview ? preview.split(/(M)/).map((part, i) => part === 'M'
+          ? <span key={i} style={methionineStyle} title="Methionine">M</span>
+          : part) : '—'}
       </pre>
     </Modal>
   );
@@ -275,8 +275,9 @@ export function ProteinView({ protein, colored }: { protein: ProteinSequence; co
                   {[...block].map((ch, j) => (
                     <span
                       key={j}
-                      style={protein.translatedFrom && !start && !i && !j && ch === 'M'
-                        ? startStyle
+                      title={ch === 'M' ? 'Methionine' : undefined}
+                      style={ch === 'M'
+                        ? methionineStyle
                         : colored && AMINO_ACIDS[ch]
                         ? { color: RESIDUE_CLASS_COLORS[AMINO_ACIDS[ch]!.class] }
                         : undefined}

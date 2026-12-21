@@ -1,7 +1,16 @@
 name: Desktop builds
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   package:
     strategy:
@@ -10,19 +19,100 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      VITE_LIGATE_BUILD: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
       - run: npm ci
-      - run: npm run tauri build
+      - run: npm test
+      - name: Build and verify universal Mac app and disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx tauri build --target universal-apple-darwin --bundles app,dmg
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          app="$bundle/macos/Ligate Canvas.app"
+          codesign --verify --deep --strict "$app"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo "$app/Contents/MacOS/$binary" -verify_arch arm64 x86_64
+          mkdir out
+          cp "$bundle"/dmg/*.dmg out/Ligate-Canvas-macOS.dmg
+          hdiutil verify out/Ligate-Canvas-macOS.dmg
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx tauri build --bundles nsis
+          mkdir out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/Ligate-Canvas-Windows-Setup.exe
+          test -s out/Ligate-Canvas-Windows-Setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: Ligate-Canvas-${{ matrix.os }}
           if-no-files-found: error
-          path: |
-            src-tauri/target/release/bundle/dmg/*.dmg
-            src-tauri/target/release/bundle/nsis/*.exe
+          path: out/*
+          retention-days: 30
+
+  publish:
+    name: Publish release
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Ligate-Canvas-*
+          path: installers
+          merge-multiple: true
+      - name: Publish both installers and checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}-build.${GITHUB_RUN_NUMBER}"
+          cd installers
+          mac=Ligate-Canvas-macOS.dmg
+          win=Ligate-Canvas-Windows-Setup.exe
+          test -s "$mac"
+          test -s "$win"
+          sha256sum "$mac" "$win" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          cat > notes.md <<NOTES
+          Ligate Canvas $version from commit $GITHUB_SHA
+
+          | System | Download |
+          | --- | --- |
+          | Mac (Apple Silicon or Intel) | $mac |
+          | Windows 10 or 11 (x64) | $win |
+
+          On Mac, open the disk image and drag Ligate Canvas to Applications. On Windows, run the setup program. The Mac build has an ad hoc signature and is not notarized. The Windows installer is unsigned. Check SHA256SUMS.txt before installing.
+          NOTES
+          gh release create "$tag" "$mac" "$win" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Ligate Canvas $version · build $GITHUB_RUN_NUMBER" \
+            --notes-file notes.md --latest
+          for asset in "$mac" "$win" SHA256SUMS.txt; do
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$asset" -o "$asset.remote"
+            cmp "$asset" "$asset.remote"
+          done

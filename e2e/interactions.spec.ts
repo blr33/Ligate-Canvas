@@ -211,10 +211,18 @@ test('translation markers distinguish starts, internal methionines and stops on 
   for (const name of ['Forward', 'Reverse']) {
     const residue = (label: string) => page.locator(`button[aria-label^="${name}, ${label},"]`);
     await expect(residue('M1')).toHaveCSS('background-color', 'rgb(255, 224, 82)');
-    await expect(residue('M2')).toHaveCSS('background-color', 'rgb(111, 147, 196)');
+    await expect(residue('M2')).toHaveCSS('background-color', 'rgb(255, 224, 82)');
+    await expect(residue('M1')).toHaveAttribute('aria-description','Start codon · Methionine');
+    await expect(residue('M2')).toHaveAttribute('aria-description','Methionine');
     for (const label of ['*3', '*4', '*5']) {
       await expect(residue(label)).toHaveText('*');
       await expect(residue(label)).toHaveAttribute('aria-description', 'Stop codon');
     }
   }
+  await page.getByRole('menuitem',{name:'Sequence',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Translate to Protein…'}).click();
+  const preview=page.locator('pre span[title="Methionine"]');
+  await expect(preview.nth(1)).toHaveCSS('background-color','rgb(255, 224, 82)');
+  await page.getByRole('button',{name:'Create protein'}).click();
+  await expect(page.locator('span[title="Methionine"]').nth(1)).toHaveCSS('background-color','rgb(255, 224, 82)');
 });
