@@ -116,6 +116,21 @@ export class Project {
     return text;
   }
   constructor(readonly disk:Disk){}
+  snapshotOn(disk:Disk){
+    const snapshot=new Project(disk);
+    snapshot.metadata={...this.metadata};
+    snapshot.versions=this.versions.slice();
+    return snapshot;
+  }
+  private directories=new Map<string,string>();
+  pathFor(id:string){return this.ids.get(id)??this.directories.get(id);}
+  async externalChange(){
+    if(await this.disk.read(manifest)!==this.index)return manifest;
+    for(const [p,text] of [...this.files,...this.csv]){
+      if(await this.disk.read(p)!==text)return p;
+    }
+    return null;
+  }
   async open():Promise<Tracked|null>{
     const raw=await this.disk.read(manifest);
     if(raw===null){
@@ -163,7 +178,7 @@ export class Project {
       if(existing===text)this.csv.set(path,text);
       else if(existing!==null)throw Error('External CSV at '+path+'. Move it aside before opening, then import your changes.');
     }
-    this.dirs=plan.dirs;
+    this.dirs=plan.dirs;this.directories=plan.paths;
     this.index=raw;
     return data;
   }
@@ -247,7 +262,7 @@ export class Project {
       this.csv.delete(path);
     }
     for(const dir of [...this.dirs].reverse()) if(!dirs.has(dir))await this.disk.rmdir(dir);
-    this.dirs=dirs;
+    this.dirs=dirs;this.directories=paths;
   }
 }
 

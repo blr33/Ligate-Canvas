@@ -12,7 +12,7 @@ const defaults = [
   {key:'notes', label:'Notes', width:160},
   {key:'date', label:'Date added', width:132},
 ];
-type Layout = { order:string[]; hidden:string[]; widths:Record<string,number>; extra:string[] };
+type Layout = { types?:Record<string,string[]>; frozen?:boolean; order:string[]; hidden:string[]; widths:Record<string,number>; extra:string[] };
 const initial:Layout = {order:[], hidden:[], widths:{}, extra:[]};
 const collator = new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 
@@ -37,6 +37,9 @@ export function useLibraryColumns(scope:string, rows:Primer[], arrange:(ids:stri
   const showDate=usePreferences(s=>s.dates);
   const [dialog,setDialog]=useState<'add'|'manage'>();
   const [name,setName]=useState('');
+  const [kind,setKind]=useState('Text');
+  const [choices,setChoices]=useState('');
+  const values=[...new Set(choices.split(',').map(s=>s.trim()).filter(Boolean))];
   const [drag,setDrag]=useState('');
   const [sort,setSort]=useState({key:'',descending:false});
   const extra=new Set([...layout.extra,...rows.flatMap(p=>Object.keys(p.fields??{}))]);
@@ -69,20 +72,24 @@ export function useLibraryColumns(scope:string, rows:Primer[], arrange:(ids:stri
     setSort({key,descending});
   }
   const clean=name.trim();
-  const invalid=all.some(c=>c.label.toLowerCase()===clean.toLowerCase()) ||
+  const invalid=(kind==='Dropdown'&&!values.length)||all.some(c=>c.label.toLowerCase()===clean.toLowerCase()) ||
     /^(sequence|__proto__|constructor|prototype)$/i.test(clean);
   const modal=dialog&&<Modal title={dialog==='add'?'Add column':'Manage columns'} onClose={()=>setDialog(undefined)}>
     {dialog==='add'?<form className="grid gap-3" onSubmit={e=>{
       e.preventDefault();
       if(!clean||invalid)return;
-      save({extra:[...extra,clean],order:[...order,'field:'+clean],hidden:layout.hidden.filter(k=>k!=='field:'+clean)});
-      setName('');setDialog(undefined);
+      save({types:{...layout.types,['field:'+clean]:kind==='Dropdown'?[kind,...values]:[kind]},extra:[...extra,clean],order:[...order,'field:'+clean],hidden:layout.hidden.filter(k=>k!=='field:'+clean)});
+      setName('');setKind('Text');setChoices('');setDialog(undefined);
     }}>
       <label>Column name <input autoFocus className={inputClass} value={name} maxLength={100}
         placeholder="Template" onChange={e=>setName(e.target.value)}/></label>
-      {invalid&&<p role="alert">Choose a different column name.</p>}
+      <label>Column type <select className={inputClass} value={kind} onChange={e=>setKind(e.target.value)}>
+        {['Text','Number','Checkbox','Dropdown'].map(t=><option key={t}>{t}</option>)}</select></label>
+      {kind==='Dropdown'&&<input className={inputClass} aria-label="Choices" placeholder="Comma-separated choices" value={choices} onChange={e=>setChoices(e.target.value)}/>}
+      {invalid&&<p role="alert">{kind==='Dropdown'&&!values.length?'Enter choices.':'Choose a different column name.'}</p>}
       <button disabled={!clean||invalid} className={primaryButtonClass}>Add column</button>
     </form>:<div className="grid gap-3 max-h-[60vh] overflow-auto">
+      <label><input type="checkbox" checked={layout.frozen??true} onChange={e=>save({frozen:e.target.checked})}/> Freeze first column in expanded view</label>
       {all.map(c=><label key={c.key} className="flex gap-2">
         <input type="checkbox" checked={visible.includes(c)} disabled={visible.length===1&&visible.includes(c)}
           onChange={e=>{
@@ -91,7 +98,7 @@ export function useLibraryColumns(scope:string, rows:Primer[], arrange:(ids:stri
           }}/>{c.label}
       </label>)}
       <button className="text-left text-teal" onClick={()=>{
-        save({...initial,extra:[...extra]});usePreferences.setState({dates:true});
+        save({...initial,frozen:true,extra:[...extra]});usePreferences.setState({dates:true});
       }}>Reset column layout</button>
     </div>}
   </Modal>;
@@ -121,7 +128,17 @@ export function useLibraryColumns(scope:string, rows:Primer[], arrange:(ids:stri
     </th>)}
     <th className="border-b border-current/10"><button aria-label="Add column" className="w-full text-lg" onClick={()=>setDialog('add')}>+</button></th>
   </tr>;
-  return {visible,header,modal,manage:()=>setDialog('manage'),clearSort:()=>setSort({key:'',descending:false}),
+  return {visible,header,modal,layout,save,all,manage:()=>setDialog('manage'),clearSort:()=>setSort({key:'',descending:false}),
     total:100+visible.reduce((sum,c)=>sum+width(c),0),
     colgroup:<colgroup><col style={{width:56}}/>{visible.map(c=><col key={c.key} style={{width:width(c)}}/>)}<col style={{width:44}}/></colgroup>};
+}
+
+export function FieldCell({type,value,label,change}:{type:string[];value:string;label:string;change:(s:string)=>void}){
+  const [kind,...options]=type;
+  if(kind==='Checkbox'&&['','true','false'].includes(value))return <input className="mx-3" aria-label={label}
+    type="checkbox" checked={value==='true'} onChange={e=>change(String(e.target.checked))}/>;
+  if(kind==='Dropdown')return <select className="w-full bg-transparent" aria-label={label} value={value} onChange={e=>change(e.target.value)}>
+    <option value=""/>{[...new Set([...options,value])].filter(Boolean).map(v=><option key={v}>{v}</option>)}</select>;
+  return <input className="w-full bg-transparent" aria-label={label} type={kind==='Number'&&Number.isFinite(Number(value))?'number':'text'}
+    value={value} onChange={e=>change(e.target.value)}/>;
 }

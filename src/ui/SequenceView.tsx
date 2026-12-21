@@ -1,3 +1,5 @@
+import {workspace} from './Workspace';
+import {Navigator,SequenceTools} from './Navigator';
 import { translationMarker } from './translationMarker';
 import {CursorDialog,type CursorAction} from './CursorDialog';
 import {copied} from './CopyNotice';
@@ -61,6 +63,7 @@ export default function SequenceView({
   doc, cutSites, selection, onSelect, tracks, toggleIndices, openTranslation, onDeleteTranslation, onShowPrimer, onDetachPrimer, showFrames = false,
   cursor = null, onPlaceCursor, onType, onDelete, onCreateAnnotation, onCreatePrimer, onMessage,
 }: Props) {
+  const config=workspace(s=>s.layout);
   const { ref, perLine, charWidth,zoom,controls } = useBasesPerLine();
   const input = useRef<HTMLTextAreaElement>(null);
   /** The fixed end of a selection being made, as a position between bases. */
@@ -391,7 +394,8 @@ export default function SequenceView({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="px-2 pt-1">{controls}</div>
+      <div className="flex items-center justify-between px-2 py-1">{controls}
+        <SequenceTools doc={doc} pos={Math.max(0,Math.min(length-1,selection?.start??cursor??0))}/></div>
       <textarea
         ref={input}
         data-seq-editor="true"
@@ -419,6 +423,7 @@ export default function SequenceView({
           if (editable) pasteText(e.clipboardData.getData('text/plain'));
         }}
       />
+      <div className="flex min-h-0 flex-1">
       <div
         ref={ref}
         style={{zoom}}
@@ -443,7 +448,7 @@ export default function SequenceView({
             ? {from:start,to:Math.min(selection.end-length,end)} : null;
           const caretHere = !selection && caret !== null && caret >= start && (caret < end || (last && caret === end));
           return (
-            <div key={start} data-line={start} className="relative isolate mb-4">
+            <div key={start} data-line={start} style={{marginBottom:config.rowGap}} className="relative isolate">
               <LineContent
                 doc={doc}
                 start={start}
@@ -469,9 +474,9 @@ export default function SequenceView({
                   {selection && (['start','end'] as const).map(side => {
                     const left = side === 'start';
                     if ((left ? highlight.from : highlight.to) !== selection[side]) return null;
-                    return <span key={side} data-selection-edge={side}
+                    return <span key={side} title={String(left?selection.start+1:selection.end)} data-selection-edge={side}
                       className={`absolute inset-y-0 w-[2px] bg-teal ${left?'left-0':'right-0'}`}>
-                      <span className="absolute top-0 left-1/2 -translate-x-1/2 border-x-[6px] border-t-[7px] border-x-transparent border-t-teal pointer-events-auto cursor-ew-resize"
+                      <span className="absolute -top-1 left-1/2 -translate-x-1/2 selection-dot pointer-events-auto cursor-ew-resize"
                         onMouseDown={e=>{
                           if(e.button!==0)return;
                           e.stopPropagation();
@@ -493,6 +498,9 @@ export default function SequenceView({
             </div>
           );
         })}
+      </div>
+      {config.mini&&<Navigator viewport={ref} perLine={perLine} doc={doc} selection={selection}
+        place={pos=>{onSelect(null);onPlaceCursor?.(pos);}}/>}
       </div>
       {action && <CursorDialog doc={doc} action={action} close={()=>{
         revealAfterKey.current=true;
@@ -560,6 +568,7 @@ const LineContent = memo(function LineContent({
   selectCodon: (range: Selection, track: string, extend: boolean) => void;
   onSelect: (selection: Selection | null, event?: React.MouseEvent, translation?: TranslationRow) => void;
 }) {
+  const featuresFirst=workspace(s=>s.layout.featuresFirst);
   const chunk = doc.seq.slice(start, start + width);
   const translations = tracks.translations && !showFrames ? translationRows(doc, start, width)
     .filter(row=>!tracks.hiddenTranslations?.has('translation/'+doc.id+'/'+row.featureId)) : [];
@@ -624,6 +633,7 @@ const LineContent = memo(function LineContent({
           </div>
         );
       }))}
+      {featuresFirst && tracks.annotations && <AnnotationLanes doc={doc} start={start} width={width} charWidth={charWidth} onSelect={onSelect} />}
       {translations.map((row) => (
         // Each residue is a coloured chevron over its own codon, pointing the
         // way the gene is read.
@@ -693,7 +703,7 @@ const LineContent = memo(function LineContent({
           })}
         </div>
       ))}
-      {tracks.annotations && <AnnotationLanes doc={doc} start={start} width={width} charWidth={charWidth} onSelect={onSelect} />}
+      {!featuresFirst && tracks.annotations && <AnnotationLanes doc={doc} start={start} width={width} charWidth={charWidth} onSelect={onSelect} />}
       {tracks.axis && width>0 && <div data-base-ruler aria-hidden="true"
         className="pointer-events-none relative mt-1 h-[19px] border-t border-current/60 text-[10px] tabular-nums"
         style={{marginLeft:GUTTER*charWidth,width:width*charWidth}}>

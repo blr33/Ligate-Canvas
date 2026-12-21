@@ -1,3 +1,4 @@
+import {LinkPicker,markdown} from './NoteExtras';
 import { methionineStyle } from './translationMarker';
 import {NoteImage,readImage} from './NoteImage';
 import { useStore } from '../state/store';
@@ -376,7 +377,25 @@ export function NotebookView({ entry, items, onChange, onOpen }: {
     window.addEventListener('keydown',shortcut);
     return ()=>window.removeEventListener('keydown',shortcut);
   });
-  const linkable = items.filter((i) => !isNotebook(i));
+  const [pick,setPick]=useState(false);
+  const pending=useRef<Range|null>(null);
+  const linkable = items.filter((i) => i.id!==entry.id);
+  const templateKey='canvas.noteTemplate';
+  function saveTemplate(){
+    try{
+      const blocks=entry.blocks.filter(b=>b.kind!=='image');
+      localStorage.setItem(templateKey,JSON.stringify(blocks));
+      setNotice('Text, dates and tables saved as a template on this device.');
+    }catch{setNotice('Template could not be saved.');}
+  }
+  function useTemplate(){
+    setMenu(null);
+    try{
+      const blocks:NoteBlock[]=JSON.parse(localStorage.getItem(templateKey)??'[]');
+      if(!blocks.length){setNotice('Save a template from Note actions first.');return;}
+      setBlocks(old=>[...old,...blocks.map(b=>({...b,id:newBlockId()}))]);
+    }catch{setNotice('Template unavailable.');}
+  }
   const linked = entry.links
     .map((id) => linkable.find((i) => i.id === id))
     .filter((i) => i !== undefined);
@@ -430,6 +449,8 @@ export function NotebookView({ entry, items, onChange, onOpen }: {
             onMouseDown={e=>e.preventDefault()} onClick={()=>setMenu(menu==='file'?null:'file')} title="Save or print"><svg className="inline-block" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M5 7V2h10v5M5 14H2V7h16v7h-3M5 11h10v7H5z"/></svg> ▾</button>
           {menu==='file' && <div className={pop} onMouseDown={e=>e.preventDefault()} onClick={()=>setMenu(null)}>
             <button className={row} data-hint="Save note (⌘S)" onClick={()=>saveNote(entry)}>Save note</button>
+            <button className={row} onClick={()=>markdown(entry,items)}>Export Markdown</button>
+            <button className={row} onClick={saveTemplate}>Save as template</button>
             <button className={row} data-hint="Print note (⌘P)" onClick={()=>preview(false)}>Print note</button>
             <button className={row} data-hint="Print selection (⌘⇧P)" onClick={()=>preview(true)}>Print selection{checked.length?' ('+checked.length+')':''}</button>
 
@@ -455,6 +476,8 @@ export function NotebookView({ entry, items, onChange, onOpen }: {
             Add text
           </button>
           <button className={row} onClick={() => addBlock(emptyTable())}>Add table</button>
+          <button className={row} onClick={useTemplate}>Insert template</button>
+          <button className={row} onClick={()=>{setMenu(null);pending.current=null;setPick(true);}}>Link record…</button>
         <select
           className="rounded border border-current/15 bg-transparent px-1.5 py-0.5"
           value=""
@@ -485,7 +508,33 @@ export function NotebookView({ entry, items, onChange, onOpen }: {
       {output && <NoteOutput entry={{...entry,blocks:output.blocks}} links={linked.map(l=>l.name)}
         fragment={output.fragment} partial={output.partial} close={()=>setOutput(null)}/>}
       <div className="flex min-h-0 flex-1">
-      <div ref={area} onPasteCapture={e=>{
+      {pick&&<LinkPicker items={linkable} close={()=>setPick(false)} choose={i=>{
+        const range=pending.current;
+        if(range&&range.startContainer.isConnected){
+          const selection=window.getSelection();
+          const el=range.startContainer.parentElement?.closest<HTMLElement>('.note-text');
+          el?.focus();selection?.removeAllRanges();selection?.addRange(range);
+          document.execCommand('insertText',false,'[['+i.name+']]');
+        }
+        onChange(n=>({...n,links:n.links.includes(i.id)?n.links:[...n.links,i.id]}));
+        pending.current=null;setPick(false);
+      }}/>}
+      <div ref={area} onKeyDownCapture={e=>{
+        if(!((e.target as HTMLElement).closest('.note-text'))||e.ctrlKey||e.metaKey||e.altKey)return;
+        const sel=window.getSelection();
+        if(!sel?.isCollapsed||!sel.rangeCount)return;
+        const range=sel.getRangeAt(0).cloneRange();
+        const node=range.startContainer;
+        const before=node.nodeType===Node.TEXT_NODE?node.textContent?.slice(0,range.startOffset):'';
+        if(e.key==='['&&before?.endsWith('[')){
+          e.preventDefault();e.stopPropagation();
+          range.setStart(node,range.startOffset-1);
+          pending.current=range;setPick(true);
+        }else if(e.key==='/'&&(!before||before.endsWith('\n'))){
+          e.preventDefault();setMenu('insert');
+          requestAnimationFrame(()=>bar.current?.querySelector<HTMLElement>('[aria-label="Insert"]')?.nextElementSibling?.querySelector('button')?.focus());
+        }
+      }} onPasteCapture={e=>{
         const files=Array.from(e.clipboardData.files).filter(file=>file.type.startsWith('image/'));
         if(!files.length)return;
         e.preventDefault();e.stopPropagation();
@@ -525,6 +574,7 @@ export function NotebookView({ entry, items, onChange, onOpen }: {
           <div key={block.id} data-block={block.id} className="group/block flex items-start gap-3.5">
           {selecting&&<input type="checkbox" className="mt-2 accent-teal" aria-label={'Select block '+(index+1)}
             checked={checked.includes(block.id)} onChange={e=>setChecked(e.target.checked ? [...checked,block.id] : checked.filter(id=>id!==block.id))}/>}
+          {block.kind==='image'&&<small className="pt-3 opacity-70">Fig. {entry.blocks.slice(0,index+1).filter(b=>b.kind==='image').length}</small>}
           <BlockEditor
             block={block}
             onChange={(next) => setBlocks((blocks) => blocks.map((b) => (b.id === block.id ? next : b)))}
@@ -590,7 +640,7 @@ function BlockEditor({ block, onChange, onRemove, onMoveUp }: {
         {onRemove && <button className="px-1 text-[11px]" aria-label="Remove block" onClick={onRemove}>×</button>}
       </div>
       {block.kind === 'date' ? (
-        <div className="border-t border-current/25 bg-[var(--wash)] px-3 py-2.5">
+        <div className="date-line">
           <label className="relative inline-flex items-center gap-1.5 rounded-full border border-current/20 bg-white px-2.5 py-1 text-xs font-medium focus-within:ring-1 dark:bg-navy">
             ▦ {dateLabel(block.date)}
             <input aria-label="Section date" className="absolute inset-0 w-full cursor-pointer opacity-0" type="date"

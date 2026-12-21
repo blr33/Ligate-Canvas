@@ -102,7 +102,7 @@ export default function LinearMap({ tracks, doc, cutSites, onlyUniqueCutters, se
   const height = AXIS_Y + featureRows * ROW + (bindings.length > 0 ? 28 : 0) + 82;
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col">
+    <div data-map-output className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="px-2 pt-1">{controls}</div>
       <div ref={pane} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="min-h-0 flex-1 overflow-auto">
       <svg {...drag} {...caret.events}

@@ -165,7 +165,31 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
       if(!(e instanceof DOMException && e.name==='AbortError'))setError(describe(e));
     }finally{suspended.current=false;setBusy(false);}
   }
+  const [outside,setOutside]=useState('');
+  const [branch,setBranch]=useState('');
+  useEffect(()=>{
+    let pending=false,live=true;
+    async function check(){
+      const source=disk.current;
+      if(pending||!source||busy||document.hidden||dirty.current)return;
+      pending=true;
+      const generation=revision.current;
+      try{
+        const file=await source.externalChange();
+        if(live&&source===disk.current&&generation===revision.current&&!dirty.current)setOutside(file??'');
+        const head=await source.disk.read('.git/HEAD').catch(()=>null);
+        if(live&&source===disk.current)setBranch(head?.startsWith('ref: refs/heads/')?head.slice(16).trim():'');
+      }catch{if(live&&generation===revision.current)setOutside('workspace unavailable');}
+      finally{pending=false;}
+    }
+    void check();
+    window.addEventListener('focus',check);
+    const poll=setInterval(check,60000);
+    return ()=>{live=false;clearInterval(poll);window.removeEventListener('focus',check);};
+  },[busy]);
   return <div className="ml-auto flex min-w-0 items-center gap-2 pr-3 text-xs">
+    {branch&&<span className="truncate max-w-32" title={'Git branch · '+branch}>⑂ {branch}</span>}
+    {outside&&<span role="alert" title={outside} className="text-amber-700">External change · Reopen folder</span>}
     {setup&&<dialog ref={welcome} aria-labelledby="setup-title" aria-describedby="setup-help"
       className="m-auto w-[min(424px,92vw)] rounded-xl border border-current/10 bg-white p-6 text-navy shadow-2xl backdrop:bg-navy/30 dark:bg-navy-700 dark:text-white"
       onCancel={e=>{e.preventDefault();if(!busy){setError('');finishSetup();}}}

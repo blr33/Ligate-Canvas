@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 test('formatted note round trip, scoped print and standalone HTML', async ({page}) => {
   await page.goto('/');
-  await page.getByText('Sequence map',{exact:true}).first().waitFor();
+  await page.getByRole('button',{name:'Sequence map',exact:true}).first().waitFor();
   await page.keyboard.press('Control+Shift+n');
   await page.getByLabel('Entry title').fill('Notebook <A>');
   const text = page.getByLabel('Entry text');

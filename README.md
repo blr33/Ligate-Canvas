@@ -19,6 +19,16 @@
 3. Open **Annotations** to inspect a feature, or **History** to review previous saves. Use **Export files** for a GenBank or FASTA copy.
 4. When you want to keep your work, open **Projects → Set path** and choose a dedicated empty folder. Wait for **Saved** before closing the app.
 
+## Keep a reference open
+
+Use **Beside** to keep a notebook, another record or the primer library alongside your work. Drag the divider to resize it. **Swap** brings a reference into the editor. **Lineage** shows sources and records that link back to the active file.
+
+[![Example notebook beside the sequence editor and minimap](docs/images/companion.png)](docs/images/companion.png)
+
+- Press **Space** on a file for Quick Look. Use the explorer dropdown for favorites, recent files, tags and bookmarks.
+- In **Tracks**, save a named display preset. In a map view, export SVG or use **Print / PDF**.
+- In **History**, choose **Compare** to review a saved version without replacing your work.
+
 ## Your files on disk
 
 The built-in **File Explorer** shows projects, folders and records. Open several files in tabs, move them between folders and search by filename, feature or bases. Press **Cmd+K** or **Ctrl+K** for commands. Open **Settings** to change autosave, appearance and shortcut hints.
@@ -30,6 +40,8 @@ The built-in **File Explorer** shows projects, folders and records. Open several
 | Notebook entry | A `.ligatenote` file with embedded figures and links to records |
 | Primer library | A generated `Primers.csv` at the workspace root or in the assigned folder |
 | Workspace and history | `Ligate.project.json` indexes records and links. `Ligate versions/` holds saved snapshots. |
+
+Use the download arrow in File Explorer for a ZIP of managed records and available disk history. Unzip it into an empty directory and choose that folder with **Set path**.
 
 **Back up the entire folder** to preserve links, libraries and history. Rename and move records inside Canvas so the index stays current. **Saved locally** means the recovery copy is in app or browser storage. Clearing that storage can erase it.
 
@@ -48,9 +60,9 @@ Canvas shares its [open file format](FILE_FORMAT.md) with [Ligate](https://githu
 </tr>
 </table>
 
-- **Customize the library.** Click **+** for a custom column. Drag headers or their edges to rearrange or resize them. Click a heading to sort. Right-click a row to copy, duplicate, attach, move or delete it.
+- **Customize the library.** Click **+** for a text, number, checkbox or dropdown column. Use **Filters & views** to save a search and column layout. Drag headers or their edges to rearrange or resize them. Click a heading to sort. Right-click a row to copy, duplicate, attach, move or delete it.
 - **Exchange data.** Import sequence files including SnapGene `.dna`, GenBank and FASTA. Drop a ZIP into File Explorer to review its folder structure before import. To edit a generated CSV externally, work on a separately named copy and import it back.
-- **Share a notebook entry.** Keep the editable original, save HTML or Word, or choose PDF in print preview and use the system print dialog.
+- **Share a notebook entry.** Keep the editable original, export Markdown, HTML or Word, or choose PDF in print preview and use the system print dialog.
 
 See the [user guide](docs/guide.md) for map navigation, alignment files, recovery and keyboard shortcuts.
 

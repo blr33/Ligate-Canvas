@@ -87,7 +87,8 @@ export function useSheetRange(rows:string) {
         const cells:string[]=[];
         for(let c=bounds.left;c<=bounds.right;c++){
           const cell=table.current?.tBodies[0]?.rows[r]?.cells[c];
-          cells.push(cell?.querySelector('input')?.value??cell?.innerText??'');
+          const field=cell?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');
+          cells.push(field instanceof HTMLInputElement&&field.type==='checkbox'?String(field.checked):field?.value??cell?.innerText??'');
         }
         lines.push(cells.join('\t'));
       }
@@ -95,5 +96,5 @@ export function useSheetRange(rows:string) {
       e.clipboardData.setData('text/plain',lines.join('\n'));
     },
   };
-  return {table,events};
+  return {table,events,bounds};
 }

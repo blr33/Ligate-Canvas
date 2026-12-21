@@ -138,7 +138,7 @@ export function ArcMap({doc,sites,tracks,rings,rotation,zoom,selection,onSelect}
           <path d={band(lo,hi,-25,depth)} fill="#54c6aa" fillOpacity=".46"/>
           {[a,b].filter(i=>i>=left&&i<=right).map(i=><g key={i} transform={turn(i)}>
             <line x1={cx} x2={cx} y1={top-25} y2={top+depth} stroke="currentColor" strokeWidth="1.5"/>
-            <path d={'M'+cx+' '+(top-15)+'l-6 -10h12Z'}/>
+            <circle cx={cx} cy={top-25} r={3.5} fill="var(--accent)" stroke="var(--paper)"/>
           </g>)}
         </g>)}
       <path d={'M'+xy(left)+curve(radius,true)+xy(right)} fill="none" stroke="currentColor" strokeWidth={letters?1:4} opacity=".55"/>
