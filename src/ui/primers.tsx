@@ -1,6 +1,6 @@
 import {usePreferences} from './Settings';
 import {RepositoryDestination} from './RepositoryContext';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { COMMON_ENZYMES, enzymeByName } from '../core/enzymes';
 import { oligosToCsv, oligosToPrimers, parseOligoTable } from '../core/oligos';
 import { designPrimerPair, findBindings, meltingTemp, type PrimerCandidate } from '../core/primers';
@@ -267,6 +267,10 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
 }) {
   const [text, setText] = useState(initial);
   const [error,setError]=useState('');
+  const [dragging,setDragging]=useState(false);
+  const [source,setSource]=useState('');
+  const [reading,setReading]=useState(false);
+  const picker=useRef<HTMLInputElement>(null);
   const table = useMemo(() => {
     const parsed=parseOligoTable(text);
     const seen=new Set(existing.map(p=>p.sequence));
@@ -283,12 +287,25 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
     });
     return {...parsed,rows,problems};
   },[text,existing]);
-  async function read(file:File){
-    if(!/\.(csv|tsv|txt)$/i.test(file.name)){
-      setError('Choose CSV or TSV, or paste cells from Excel.');return;
+  async function read(files:FileList){
+    if (reading || !files.length) return;
+    const file=files[0]!;
+    if (files.length!==1) {setError('Drop one file at a time.');return;}
+    if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
+      setError('Choose a CSV, TSV or TXT file, or paste cells below.');return;
     }
-    try{setText(await file.text());setError('');}
-    catch{setError('Could not read this file.');}
+    setReading(true);
+    try {
+      const contents=await file.text();
+      if (!contents.trim()) {setError('This file is empty. Choose another file.');return;}
+      setText(contents);
+      setSource(file.name);
+      setError('');
+    } catch {
+      setError('Could not read this file.');
+    } finally {
+      setReading(false);
+    }
   }
 
   return (
@@ -301,7 +318,7 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
           <button className={buttonClass} onClick={onClose}>Cancel</button>
           <button
             className={primaryButtonClass}
-            disabled={!!error || table.rows.length === 0}
+            disabled={reading || !!error || table.rows.length === 0}
             onClick={() => { onImport(oligosToPrimers(table.rows)); onClose(); }}
           >
             {`Import ${table.rows.length} primer${table.rows.length === 1 ? '' : 's'}`}
@@ -310,15 +327,27 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
       }
     >
       <RepositoryDestination/>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span>Paste two columns from Excel or Google Sheets. Headers are optional.</span>
-        <label className="cursor-pointer font-medium underline">Browse CSV or TSV
-          <input className="sr-only" type="file" accept=".csv,.tsv,.txt" onChange={e=>{
-            const file=e.target.files?.[0];if(file)void read(file);e.target.value='';
-          }}/>
-        </label>
-      </div>
-      {error&&<p role="alert">{error}</p>}
+      <input ref={picker} hidden type="file" accept=".csv,.tsv,.txt" onChange={e=>{
+        if(e.target.files)void read(e.target.files);
+        e.target.value='';
+      }}/>
+      <button type="button" data-file-drop aria-label="Browse CSV or TSV" aria-busy={reading}
+        className={'my-3 flex w-full items-center justify-center gap-3 rounded-lg border border-dashed p-5 text-sm '+
+          (dragging?'border-teal bg-teal/15':'border-current/30 bg-current/3 hover:border-teal hover:bg-teal/5')}
+        onClick={()=>{if(!reading)picker.current?.click();}}
+        onDragOver={e=>{e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';setDragging(true);}}
+        onDragLeave={()=>setDragging(false)}
+        onDrop={e=>{e.preventDefault();e.stopPropagation();setDragging(false);void read(e.dataTransfer.files);}}>
+        <svg aria-hidden className="pointer-events-none text-teal" width="24" height="24" fill="none"
+          viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 9v11"/>
+        </svg>
+        <span className="pointer-events-none">{reading?'Reading file…':dragging?'Drop to preview':
+          <>Drop a CSV or TSV here or <span className="font-medium text-teal underline">browse files</span></>}</span>
+      </button>
+      <p className="mb-2 break-all" role="status">{source ? 'Previewing '+source :
+        'Or paste two columns from Excel or Google Sheets. Headers are optional.'}</p>
+      {error&&<p className="mb-2 text-red-700 dark:text-red-300" role="alert">{error}</p>}
       <div className="grid grid-cols-[10rem_1fr] rounded-t border border-b-0 border-current/20 bg-current/5 font-medium">
         <span className="border-r border-current/15 px-2 py-1">Name</span><span className="px-2 py-1">Sequence (5′ → 3′)</span>
       </div>
@@ -327,10 +356,11 @@ export function ImportOligosDialog({ initial,existing,onClose, onImport }: {
         aria-label="Primer table"
         autoFocus
         value={text}
-        onChange={(e) => {setError('');setText(e.target.value);}}
+        readOnly={reading}
+        onChange={(e) => {setError('');setSource('');setText(e.target.value);}}
         onDrop={async (e) => {
           const file = e.dataTransfer.files[0];
-          if (file) { e.preventDefault(); e.stopPropagation();void read(file); }
+          if (file) { e.preventDefault(); e.stopPropagation();void read(e.dataTransfer.files); }
         }}
         placeholder="Paste cells here or drop a file"
       />
