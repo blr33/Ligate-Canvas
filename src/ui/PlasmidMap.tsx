@@ -42,32 +42,25 @@ export default function PlasmidMap({ tracks, doc, cutSites, onlyUniqueCutters, s
 
   const rings = useMemo(() => assignRings(doc.features, n), [doc.features, n]);
 
-  const featureLabels = useMemo(
-    () =>
-      arc?[]:layoutLabels(
-        doc.features.map((f) => ({ item: f, angle: angleFor((f.start + f.end) / 2, n)+rotation })),
-        CY,
-        BACKBONE + 40,
-        15,
-        { top: 24, bottom: SIZE - 24 },
-      ),
-    [doc.features, n,rotation,arc],
-  );
-
-  const siteLabels = useMemo(
-    () =>
-      arc?[]:layoutLabels(
-        visibleSites.map((s) => ({ item: s, angle: angleFor(s.topCut, n)+rotation })),
-        CY,
-        BACKBONE + 92,
-        14,
-        { top: 16, bottom: SIZE - 16 },
-      ),
-    [visibleSites, n,rotation,arc],
-  );
+  // Features and cut sites share a single ordered column per side.
+  const outer=BACKBONE+TRACK/2+(tracks.mapAnnotations?Math.max(0,...rings.values())*(TRACK+3):0);
+  const labels=useMemo(()=>{
+    if(arc)return [];
+    const features=tracks.mapAnnotations&&tracks.mapLabels?doc.features:[];
+    const anchors=[
+      ...features.map(item=>({
+        item,angle:angleFor((item.start+item.end+(item.end<item.start?n:0))/2,n)+rotation,
+      })),
+      ...visibleSites.map(item=>({item,angle:angleFor(item.topCut,n)+rotation})),
+    ];
+    const right=anchors.filter(a=>Math.cos(a.angle)>=0).length;
+    const halfHeight=Math.max(CY-16,(Math.max(right,anchors.length-right)-1)*9);
+    return layoutLabels<Feature|CutSite>(anchors,CY,outer+36,18,{top:CY-halfHeight,bottom:CY+halfHeight});
+  },[doc.features,n,rotation,arc,visibleSites,tracks.mapAnnotations,tracks.mapLabels,outer]);
 
   // Measure the labels as drawn, including the outward-facing text anchors.
   const [padding, setPadding] = useState(100);
+  const [vertical,setVertical]=useState(0);
   const center=useRef({x:.5,y:.5});
   useLayoutEffect(()=>{
     const el=viewport.current;
@@ -81,7 +74,8 @@ export default function PlasmidMap({ tracks, doc, cutSites, onlyUniqueCutters, s
     if (!svg.current) return;
     const box = svg.current.getBBox();
     setPadding(Math.ceil(Math.max(0,-box.x,box.x + box.width - SIZE)) + 10);
-  },[doc,siteLabels,featureLabels,tracks.mapAnnotations,tracks.mapLabels,arc]);
+    setVertical(Math.ceil(Math.max(0,10-box.y,box.y+box.height+10-SIZE)));
+  },[doc,labels,arc]);
 
   const drag = useMapDrag(n, onSelect, (x, y, initial) => {
     if (!circular) {
@@ -108,7 +102,7 @@ export default function PlasmidMap({ tracks, doc, cutSites, onlyUniqueCutters, s
       selection={selection} rotation={rotation} zoom={zoom} onSelect={onSelect}/> :
     <svg {...drag}
       style={{width:zoom*100+'%',height:zoom*100+'%',maxWidth:'none'}}
-      ref={svg} viewBox={`${-padding} 0 ${SIZE + 2*padding} ${SIZE}`}
+      ref={svg} viewBox={`${-padding} ${-vertical} ${SIZE + 2*padding} ${SIZE+2*vertical}`}
       className="h-full w-full touch-none select-none"
       role="img"
       aria-label={`${circular ? 'Circular' : 'Linear'} map of ${doc.name}`}
@@ -166,68 +160,31 @@ export default function PlasmidMap({ tracks, doc, cutSites, onlyUniqueCutters, s
           </g>;
         })}
       </g>}
-      {tracks.mapAnnotations && tracks.mapLabels && featureLabels.map(({ item, angle, y, side }) => {
-        const anchor = polar(CX, CY, BACKBONE + 26, angle);
-        const x = side === 'right' ? CX + BACKBONE + 56 : CX - BACKBONE - 56;
-        return (
-          <g key={`label-${item.id}`} className="cursor-pointer hover:underline"
-            onClick={e => {
-              e.stopPropagation();
-              onSelect({ start: item.start, end: item.end, strand: item.strand }, e.shiftKey);
-            }}>
-            <polyline
-              points={`${anchor.x},${anchor.y} ${x + (side === 'right' ? -10 : 10)},${y}`}
-              fill="none"
-              stroke={featureColor(item)}
-              strokeWidth={1}
-              opacity={0.5}
-            />
-            <text
-              x={x}
-              y={y}
-              dominantBaseline="middle"
-              textAnchor={side === 'right' ? 'start' : 'end'}
-              fontSize={11}
-              fill="currentColor"
-            >
-              {item.name}
-            </text>
-          </g>
-        );
-      })}
-
-      {siteLabels.map(({ item, angle, y, side }) => {
-        const tickFrom = polar(CX, CY, BACKBONE - 10, angle);
-        const tickTo = polar(CX, CY, BACKBONE + 4, angle);
-        const x = side === 'right' ? CX + BACKBONE + 128 : CX - BACKBONE - 128;
-        return (
-          <g key={`site-${item.enzyme.name}-${item.topCut}`}>
-            <line x1={tickFrom.x} y1={tickFrom.y} x2={tickTo.x} y2={tickTo.y} stroke="currentColor" strokeWidth={1} opacity={0.6} />
-            <polyline
-              points={`${polar(CX, CY, BACKBONE + 6, angle).x},${polar(CX, CY, BACKBONE + 6, angle).y} ${x + (side === 'right' ? -6 : 6)},${y}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={0.75}
-              opacity={0.22}
-            />
-            <text
-              x={x}
-              y={y}
-              dominantBaseline="middle"
-              textAnchor={side === 'right' ? 'start' : 'end'}
-              fontSize={10}
-              fill="currentColor"
-              opacity={0.8}
-              className="cursor-pointer"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect({ start: item.siteStart, end: Math.min(n, item.siteStart + item.enzyme.size), strand: item.strand }, e.shiftKey);
-              }}
-            >
-              {`${item.enzyme.name} (${formatBases(item.topCut + 1)})`}
-            </text>
-          </g>
-        );
+      {labels.map(({item,angle,y,side})=>{
+        const site='enzyme' in item;
+        const sign=side==='right'?1:-1;
+        const x=CX+sign*(outer+52);
+        const radius=site?BACKBONE+4:BACKBONE+TRACK/2+(rings.get(item.id)??0)*(TRACK+3);
+        const start=polar(CX,CY,radius,angle);
+        const elbow=polar(CX,CY,outer+12,angle);
+        const tick=polar(CX,CY,BACKBONE-10,angle);
+        return <g key={site?`site-${item.enzyme.name}-${item.topCut}`:`label-${item.id}`}
+          data-map-label={side} className="cursor-pointer hover:underline"
+          onClick={e=>{
+            e.stopPropagation();
+            onSelect(site
+              ? {start:item.siteStart,end:Math.min(n,item.siteStart+item.enzyme.size),strand:item.strand}
+              : {start:item.start,end:item.end,strand:item.strand},e.shiftKey);
+          }}>
+          {site&&<line x1={tick.x} y1={tick.y} x2={start.x} y2={start.y} stroke="currentColor" opacity={0.6}/>}
+          <polyline points={`${start.x},${start.y} ${elbow.x},${elbow.y} ${x-sign*18},${y} ${x-sign*6},${y}`}
+            fill="none" stroke={site?'currentColor':featureColor(item)}
+            strokeWidth={site?0.75:1} opacity={site?0.32:0.65} pointerEvents="none"/>
+          <text x={x} y={y} dominantBaseline="central" textAnchor={side==='right'?'start':'end'}
+            fontSize={site?10:11} fill="currentColor" opacity={site?0.8:1}>
+            {site?`${item.enzyme.name} (${formatBases(item.topCut+1)})`:item.name}
+          </text>
+        </g>;
       })}
 
       <text x={CX} y={CY - 8} textAnchor="middle" fontSize={17} fontWeight={600} fill="currentColor">

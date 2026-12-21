@@ -88,17 +88,25 @@ export function layoutLabels<T>(
 
   for (const side of ['left', 'right'] as const) {
     const column = slots.filter((s) => s.side === side).sort((a, b) => a.y - b.y);
-    // Sweep down, then back up, so the column stays inside the bounds.
-    let previous = bounds.top - lineHeight;
+    // Center each cluster around its anchors instead of pushing every
+    // collision down. Merge adjacent runs until their rows no longer overlap.
+    const runs: {center:number; count:number}[] = [];
     for (const slot of column) {
-      slot.y = Math.max(slot.y, previous + lineHeight);
-      previous = slot.y;
+      let center=slot.y, count=1;
+      while (runs.length) {
+        const prior=runs[runs.length-1]!;
+        if (center-prior.center >= (count+prior.count)*lineHeight/2) break;
+        runs.pop();
+        center=(prior.center*prior.count+center*count)/(prior.count+count);
+        count+=prior.count;
+      }
+      runs.push({center,count});
     }
-    let next = bounds.bottom + lineHeight;
-    for (let i = column.length - 1; i >= 0; i--) {
-      const slot = column[i] as LabelSlot<T>;
-      slot.y = Math.min(slot.y, next - lineHeight);
-      next = slot.y;
+    let row=0;
+    for (const {center,count} of runs) {
+      const top=Math.max(bounds.top+row*lineHeight,Math.min(
+        center-(count-1)*lineHeight/2, bounds.bottom-(column.length-row-1)*lineHeight));
+      for(let i=0;i<count;i++) column[row++]!.y=top+i*lineHeight;
     }
   }
   return slots;
