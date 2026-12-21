@@ -118,12 +118,14 @@ export function BulkImport({close,initial,workspace,guide}:{close:()=>void;initi
     <FileDrop folders accept=".zip,.gb,.gbk,.fa,.fasta,.dna,.pdf,.html,.csv" formats="Project ZIP or individual files" compact={!!rows.length} load={load}/>
     {!busy&&rows.length>0&&<ul aria-label="Selected files" className="mb-3 max-h-48 overflow-y-auto rounded-lg border border-blue-200 bg-blue-50 dark:border-sky-800 dark:bg-sky-950">
       {rows.map((r,i)=>{
+        const attached=r.records.reduce((n,item)=>n+(item.kind==='notebook'||item.kind==='protein'?0:item.primers.length),0);
         const primers=r.records.reduce((n,item)=>n+(item.kind==='notebook'?0:item.features.filter(isPrimerAnnotation).length),0);
         return <li key={i} className="flex items-center gap-3 border-b border-blue-200 px-3 py-2.5 last:border-b-0 dark:border-sky-800">
           <span className="shrink-0 text-blue-700 dark:text-sky-300"><Glyph name="file"/></span>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-blue-800 [overflow-wrap:anywhere] dark:text-sky-200">{r.path}</div>
             <div className="mt-0.5 text-xs">{r.attachment?'Attachment · .ligatenote':r.records.length+' editable · .ligate'}
+              {attached>0&&' · '+attached+(attached===1?' attached primer':' attached primers')}
               {primers>=collapseAt&&' · '+primers+' primer annotations initially hidden'}</div>
           </div>
           <button type="button" aria-label={'Remove '+r.path+' from import'} title="Remove from import"

@@ -90,7 +90,7 @@ function parseOneGenBank(text: string): DnaSequence | null {
   const seq = normalizeSeq(seqChunks.join(''));
   const features = parseFeatureTable(featureLines, seq.length);
 
-  return {
+  return restorePrimerRecords({
     ...emptySequence(name),
     id: newId('seq'),
     name,
@@ -98,7 +98,29 @@ function parseOneGenBank(text: string): DnaSequence | null {
     topology,
     description: definition,
     features,
-  };
+  });
+}
+
+// Some exporters store the full primer as a sequence qualifier in a note.
+// Use only the recorded letters and interval. Never infer a primer from a
+// feature label or copy a template segment into the library.
+export function restorePrimerRecords(doc:DnaSequence):DnaSequence {
+  const primers=[...doc.primers];
+  const features=doc.features.filter(f=>{
+    if(!/^(primer|primer_bind)$/i.test(f.type)||f.wraps||f.start<0||f.end>doc.seq.length||f.end<=f.start)return true;
+    const note=f.notes?.note;
+    const raw=f.notes?.sequence??(typeof note==='string'?/^\s*sequence\s*:\s*([a-z\s]+)$/i.exec(note)?.[1]:undefined);
+    if(typeof raw!=='string')return true;
+    const sequence=raw.replace(/\s/g,'').toUpperCase();
+    const width=f.end-f.start;
+    if(!/^[ACGTRYSWKMBDHVN]+$/.test(sequence)||sequence.length<width)return true;
+    const edge=f.strand===1?f.end:f.start;
+    if(primers.some(p=>p.id===f.id||p.name===f.name&&p.sequence===sequence&&p.site?.edge===edge&&p.site.strand===f.strand))return true;
+    primers.push({id:f.id,name:f.name,sequence,site:{edge,strand:f.strand},
+      overhang:sequence.length-width,genbank:{type:f.type,color:f.color,notes:f.notes}});
+    return false;
+  });
+  return features.length===doc.features.length?doc:{...doc,features,primers};
 }
 
 export function parseFeatureTable(lines: string[], seqLength: number): Feature[] {
@@ -167,7 +189,7 @@ function parseQualifiers(raw: string[]): Record<string, string> {
   return out;
 }
 
-export function toGenBank(s: DnaSequence): string {
+export function toGenBank(s: DnaSequence,colors=true): string {
   const n = s.seq.length;
   const today = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
     .replace(/ /g, '-').toUpperCase();
@@ -180,7 +202,22 @@ export function toGenBank(s: DnaSequence): string {
   for (const f of s.features) {
     lines.push(`     ${f.type.padEnd(16)}${formatLocation(f, n)}`);
     lines.push(`                     /label="${f.name}"`);
-    if (f.color) lines.push(`                     /ApEinfo_fwdcolor="${f.color}"`);
+    if (colors && f.color) lines.push(`                     /ApEinfo_fwdcolor="${f.color}"`);
+  }
+  // Keep imported primers in a GenBank round trip, including their original
+  // metadata. A detached primer is no longer part of this document.
+  for(const p of s.primers){
+    if(!p.genbank||!p.site)continue;
+    const {edge,strand}=p.site;
+    const width=p.sequence.length-(p.overhang??0);
+    const start=strand===1?edge-width:edge;
+    const end=start+width;
+    if(start<0||end>n||width<=0)continue;
+    const feature:Feature={...p.genbank,id:p.id,name:p.name,start,end,strand};
+    lines.push('     '+feature.type.padEnd(16)+formatLocation(feature,n));
+    lines.push('                     /label="'+p.name.replace(/"/g,'""')+'"');
+    lines.push('                     /note="sequence: '+p.sequence+'"');
+    if(colors&&feature.color)lines.push('                     /ApEinfo_fwdcolor="'+feature.color+'"');
   }
   lines.push('ORIGIN');
   for (let i = 0; i < n; i += 60) {

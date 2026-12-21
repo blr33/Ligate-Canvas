@@ -971,6 +971,7 @@ function PrimerArrows({ draws, start, width, charWidth, onSelect, strand }: {
 }) {
   const end=start+width;
   const reverse=strand===-1;
+  const [expanded,setExpanded]=useState(false);
   const rows:PrimerDraw[][]=[];
   for(const d of draws){
     if(d.strand!==strand || d.left>=end || d.left+d.letters.length<=start)continue;
@@ -981,7 +982,9 @@ function PrimerArrows({ draws, start, width, charWidth, onSelect, strand }: {
   if(!rows.length)return null;
   const lineWidth=width*charWidth;
   let height=0;
-  const content=rows.map(row=>{
+  const dense=rows.length>3;
+  const remaining=rows.slice(2).reduce((count,row)=>count+row.length,0);
+  const content=(dense&&!expanded?rows.slice(0,2):rows).map(row=>{
     const extra=row[0]!.overhang;
     const top=height;
     const extraLines=Math.ceil(extra.length/width);
@@ -1024,7 +1027,13 @@ function PrimerArrows({ draws, start, width, charWidth, onSelect, strand }: {
       </g>;
     });
   });
-  return <svg width={lineWidth} height={height} style={{marginLeft:GUTTER*charWidth}} role="img" aria-label="Primers">{content}</svg>;
+  const toggle=dense&&<button className="block text-[11px] text-teal hover:underline"
+    style={{marginLeft:GUTTER*charWidth}} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+    {expanded?'Collapse primer rows':'+ '+remaining+' more primers'} {expanded?'▴':'▾'}
+  </button>;
+  return <>{!reverse&&toggle}
+    <svg width={lineWidth} height={height} style={{marginLeft:GUTTER*charWidth}} role="img" aria-label="Primers">{content}</svg>
+    {reverse&&toggle}</>;
 }
 
 /**
