@@ -86,6 +86,8 @@ There is no live filesystem watcher. External edits during a session can cause a
 
 The workspace index stores shared primer records in `oligos`. A missing `repositoryId` means the global repository for this workspace. Otherwise the ID points to a workspace folder. A project may store an optional `primerFolderId` pointing to its default repository folder. Omission selects Global. Changing the default leaves existing records in place. Each attached primer can link back to one saved record through `oligoId`. An attachment without a matching record belongs to the sequence alone. An optional `pairId` groups two attachments within a sequence.
 
+If any record in a repository has the optional boolean `manualOrder` set to true, the order of rows in `oligos` defines its display order. Moving rows also changes their order in the generated CSV. Sorting by name clears the flag. Empty draft rows are never written.
+
 Saving a nonempty repository writes a UTF-8 `Primers.csv` with the columns Name, Sequence and Notes, followed by additional spreadsheet columns stored in the optional `fields` dictionary on each primer. The global CSV sits at the workspace root. Other CSVs sit in the assigned directories. The index retains identifiers, dates and links omitted from CSV. Emptying a repository removes its managed CSV on save. Browser-only work has no disk CSV until a folder is selected.
 
 CSV files are generated copies. Keep manual spreadsheet changes under another filename and import them through the repository. Ligate checks before overwriting a changed CSV. If an external edit blocks opening, move the changed CSV aside, reopen the workspace, and review the changes before importing. Back up the whole workspace to keep links and history.

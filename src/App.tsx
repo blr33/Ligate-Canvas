@@ -390,6 +390,7 @@ export default function App() {
       // The sequence editor's hidden text box keeps the menu shortcuts; it
       // handles copy, cut, paste and select-all itself.
       if (e.defaultPrevented) return;
+      if (target?.closest('[aria-label="Primer spreadsheet"]') && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='c') return;
       if (target?.isContentEditable) {
         if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&target.closest('.note-text')){
           e.preventDefault();
@@ -527,7 +528,9 @@ export default function App() {
                   onUse={store.usePrimerHere}
                   onChange={store.updateOligo}
                   onRemove={store.removeOligo}
-                  onAdd={(name, sequence, notes) => store.addOligos([{ id: newId('oligo'), name, sequence,notes,repositoryId }])}
+                  onArrange={store.arrangeOligos}
+                  onAdd={(name, sequence, notes, fields) => store.addOligos([{ id: newId('oligo'), name, sequence,notes,fields,repositoryId,
+                    manualOrder:saved.some(p=>p.manualOrder)||undefined }])}
                   onImportText={text=>{setImportText(text);setDialog('oligos');}}
                   onExport={()=>download(oligosToCsv(saved),'Primers.csv')}
                   onSelect={store.select}

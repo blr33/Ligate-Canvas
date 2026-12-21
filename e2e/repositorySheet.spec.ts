@@ -105,3 +105,46 @@ test('bulk upload previews dropped CSV files before import',async({page})=>{
   await dialog.getByRole('button',{name:'Import 1 primer',exact:true}).click();
   await expect(page.getByLabel('Notes of Example')).toHaveValue('One, two');
 });
+
+test('new rows, range copy and custom library order persist',async({page,context})=>{
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await page.goto('/');
+  const open=page.getByRole('button',{name:'Primer repository',exact:true});
+  await open.click();
+  const sheet=page.getByLabel('Primer spreadsheet');
+  const drafts=sheet.locator('[data-draft]');
+  for(const [name,bases] of [['Alpha','ACGT'],['Beta','CCTA'],['Gamma','ATTT']]){
+    await expect(drafts).toHaveCount(1);
+    await page.getByLabel('New primer name').fill(name);
+    await expect(drafts).toHaveCount(2);
+    await page.getByLabel('New primer sequence').fill(bases);
+    await page.getByLabel('New primer sequence').press('Enter');
+    await expect(page.getByLabel('Name of '+name)).toBeVisible();
+  }
+  const a=(await page.getByLabel('Name of Alpha').boundingBox())!;
+  const b=(await page.getByLabel('Sequence of Beta').boundingBox())!;
+  await page.mouse.move(a.x+15,a.y+12);
+  await page.mouse.down();
+  await page.mouse.move(b.x+25,b.y+10,{steps:12});
+  await page.mouse.up();
+  await expect(sheet.locator('[data-range]')).toHaveCount(4);
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('Alpha\tACGT\nBeta\tCCTA');
+  const names=()=>sheet.locator('input[aria-label^="Name of "]').evaluateAll(inputs=>inputs.map(el=>(el as HTMLInputElement).value));
+  await page.getByLabel('Move Gamma',{exact:true}).dragTo(page.getByLabel('Move Alpha',{exact:true}));
+  await expect.poll(names).toEqual(['Gamma','Alpha','Beta']);
+  await page.getByLabel('Move Beta',{exact:true}).press('Alt+ArrowUp');
+  await expect.poll(names).toEqual(['Gamma','Beta','Alpha']);
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ligate.recovery.v1')||'{}').data?.oligos.map((o:{name:string})=>o.name))).toEqual(['Gamma','Beta','Alpha']);
+  await page.reload();
+  await open.click();
+  await expect.poll(names).toEqual(['Gamma','Beta','Alpha']);
+  const download=page.waitForEvent('download');
+  await page.getByLabel('Repository actions').click();
+  await page.getByText('Export CSV',{exact:true}).click();
+  const csv=readFileSync(await (await download).path(),'utf8');
+  expect(csv.indexOf('Gamma,')).toBeLessThan(csv.indexOf('Alpha,'));
+  await page.getByLabel('Repository actions').click();
+  await page.getByText('Sort by name',{exact:true}).click();
+  await expect.poll(names).toEqual(['Alpha','Beta','Gamma']);
+});

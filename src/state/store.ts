@@ -141,6 +141,7 @@ interface AppState {
   canRedo: () => boolean;
   addOligos: (primers: Primer[]) => void;
   removeOligo: (id: string) => void;
+  arrangeOligos: (ids:string[],manual:boolean) => void;
   /** Change a repository primer, and every sequence that uses it with it. */
   updateOligo: (id: string, changes: { name?: string; sequence?: string; notes?: string; fields?:Record<string,string> }) => void;
   /** Put a repository primer on the sequence now open, as the same object. */
@@ -655,6 +656,17 @@ export const useStore = create<AppState>((rawSet, get) => {
         .map((p) => ({ ...p, oligoId: p.id, addedAt: p.addedAt ?? now }));
       return { oligos: [...s.oligos, ...fresh] };
     }),
+
+  arrangeOligos: (ids,manual) => set(s=>{
+    const selected=new Set(ids);
+    const rows=s.oligos.filter(row=>selected.has(row.id));
+    if(!rows.length||rows.length!==ids.length||selected.size!==ids.length||
+      rows.some(row=>row.repositoryId!==rows[0]!.repositoryId))return s;
+    const byId=new Map(rows.map(row=>[row.id,row]));
+    let next=0;
+    return {oligos:s.oligos.map(row=>selected.has(row.id)
+      ? {...byId.get(ids[next++]!)!,manualOrder:manual||undefined} : row)};
+  }),
 
   removeOligo: (id) => set((s) => ({ oligos: s.oligos.filter((o) => o.id !== id) })),
 
