@@ -1,3 +1,5 @@
+import {Glyph} from './Glyph';
+import {collapseAt,isPrimerAnnotation} from './annotationDisplay';
 import {useEffect,useState} from 'react';
 import {importFile,OPENABLE_EXTENSIONS} from '../core/formats';
 import {readZip,isZip} from '../core/formats/zip';
@@ -37,7 +39,14 @@ export function BulkImport({close,initial,workspace,guide}:{close:()=>void;initi
   const [root,setRoot]=useState('Project import');
   const [parent,setParent]=useState('');
   const [busy,setBusy]=useState(false);
-  const duplicate=store.folders.some(f=>f.parentId===(parent||null)&&f.name.toLowerCase()===root.trim().toLowerCase());
+  const siblings=new Set(store.folders.filter(f=>f.parentId===(parent||null)).map(f=>f.name.toLowerCase()));
+  const duplicate=siblings.has(root.trim().toLowerCase());
+  function nextFolder(){
+    const base=root.trim().replace(/ \d+$/,'');
+    let number=2;
+    while(siblings.has((base+' '+number).toLowerCase()))number++;
+    return base+' '+number;
+  }
   const records=rows.flatMap(row=>row.records);
   async function load(files:File[]){
     setBusy(true);
@@ -69,7 +78,7 @@ export function BulkImport({close,initial,workspace,guide}:{close:()=>void;initi
   useEffect(()=>{if(initial.length)void load(initial);},[initial]);
   function commit(){
     store.importTree(root.trim(),parent||null,rows);
-    store.say('Imported '+records.length+' records into '+root.trim()+'.');
+    store.say('Imported '+records.length+(records.length===1?' record into ':' records into ')+root.trim()+'.');
     close();
   }
   function folderLabel(id:string){
@@ -91,10 +100,10 @@ export function BulkImport({close,initial,workspace,guide}:{close:()=>void;initi
   ] as const;
   return <Modal title="Import project files" wide onClose={close} footer={<>
     <button className={buttonClass} onClick={close}>Cancel</button>
-    <button disabled={busy||!rows.length||!root.trim()||duplicate} className={primaryButtonClass} onClick={commit}>Import {records.length} records</button>
+    <button disabled={busy||!rows.length||!root.trim()||duplicate} className={primaryButtonClass} onClick={commit}>Import {records.length} {records.length===1?'record':'records'}</button>
   </>}>
     <div className="mb-3 flex items-center justify-between gap-2">
-      <span>Import an exported ZIP, a folder, or individual files.</span>
+      <span role="status">{busy?'Reading files…':rows.length?rows.length+(rows.length===1?' file selected':' files selected'):'Import an exported ZIP, a folder, or individual files.'}</span>
       <button className="font-medium text-emerald-700 dark:text-teal" aria-expanded={help} onClick={()=>setHelp(!help)}>{help?'Hide help':'Help'}</button>
     </div>
     {help&&<section aria-label="Project import guide" className="mb-3 space-y-2 rounded-lg bg-teal/10 p-4 leading-relaxed">
@@ -107,6 +116,22 @@ export function BulkImport({close,initial,workspace,guide}:{close:()=>void;initi
       </div>
     </section>}
     <FileDrop folders accept=".zip,.gb,.gbk,.fa,.fasta,.dna,.pdf,.html,.csv" formats="Project ZIP or individual files" compact={!!rows.length} load={load}/>
+    {!busy&&rows.length>0&&<ul aria-label="Selected files" className="mb-3 max-h-48 overflow-y-auto rounded-lg border border-blue-200 bg-blue-50 dark:border-sky-800 dark:bg-sky-950">
+      {rows.map((r,i)=>{
+        const primers=r.records.reduce((n,item)=>n+(item.kind==='notebook'?0:item.features.filter(isPrimerAnnotation).length),0);
+        return <li key={i} className="flex items-center gap-3 border-b border-blue-200 px-3 py-2.5 last:border-b-0 dark:border-sky-800">
+          <span className="shrink-0 text-blue-700 dark:text-sky-300"><Glyph name="file"/></span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-blue-800 [overflow-wrap:anywhere] dark:text-sky-200">{r.path}</div>
+            <div className="mt-0.5 text-xs">{r.attachment?'Attachment · .ligatenote':r.records.length+' editable · .ligate'}
+              {primers>=collapseAt&&' · '+primers+' primer annotations initially hidden'}</div>
+          </div>
+          <button type="button" aria-label={'Remove '+r.path+' from import'} title="Remove from import"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded text-lg text-blue-800 hover:bg-blue-200 dark:text-sky-200 dark:hover:bg-sky-800"
+            onClick={()=>setRows(list=>list.filter((_,index)=>index!==i))}>×</button>
+        </li>;
+      })}
+    </ul>}
     <label className="mb-3 block cursor-pointer text-center text-teal">Choose an extracted folder
       <input className="sr-only" type="file" multiple ref={node=>{node?.setAttribute('webkitdirectory','');}}
         onChange={e=>{if(!busy)void load(Array.from(e.target.files??[]));e.target.value='';}}/>
@@ -115,16 +140,17 @@ export function BulkImport({close,initial,workspace,guide}:{close:()=>void;initi
       <label>Destination<select className={inputClass} value={parent} onChange={e=>setParent(e.target.value)}>
         <option value="">Workspace root</option>{store.folders.map(f=><option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}
       </select></label>
-      <label>New folder<input className={inputClass} value={root} onChange={e=>setRoot(e.target.value)}/></label>
+      <label>New folder<input aria-invalid={duplicate} aria-describedby={duplicate?'folder-conflict':undefined} className={inputClass} value={root} onChange={e=>setRoot(e.target.value)}/></label>
     </div>
+    {duplicate&&<div id="folder-conflict" role="alert" className="mb-2 flex flex-wrap items-center gap-2 rounded bg-amber-100 px-3 py-2 text-amber-950">
+      This folder already exists. Choose a new name to import.
+      <button className="font-semibold underline" onClick={()=>setRoot(nextFolder())}>Use {nextFolder()}</button>
+    </div>}
     <div className="mb-2 break-all rounded bg-current/5 px-3 py-2"><b>Import location</b> · {destination}
       {!workspace&&<p>Browser storage only. Set a workspace folder to write local files.</p>}
     </div>
-    {duplicate&&<p role="alert">This folder exists. Choose another name.</p>}
-    <p className="mb-2 opacity-75">Sequence files open as editable records. Other files are preserved as downloadable attachments in notebook entries. Set a project folder before importing large archives.</p>
+
+
     {!!issues.length&&<div role="alert" className="max-h-20 overflow-auto text-red-600">{issues.map((m,i)=><div key={i}>{m}</div>)}</div>}
-    {!!rows.length&&<div className="max-h-52 overflow-auto border-t border-current/10">
-      {rows.map((r,i)=><div key={i} className="flex justify-between gap-4 border-b border-current/10 py-1.5"><span className="break-all">{r.path}</span><span className="shrink-0 opacity-60">{r.attachment?'Attachment · .ligatenote':r.records.length+' editable · .ligate'}</span></div>)}
-    </div>}
   </Modal>;
 }

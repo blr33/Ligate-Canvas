@@ -1,3 +1,4 @@
+import {labelInk} from './annotationDisplay';
 import {useZoom} from './Zoom';
 import type { Tracks } from './Visibility';
 import { useMapDrag } from './useMapDrag';
@@ -188,7 +189,7 @@ export default function LinearMap({ tracks, doc, cutSites, onlyUniqueCutters, se
                 y={y + 4}
                 fontSize={10}
                 textAnchor="middle"
-                fill="#fff"
+                fill={labelInk(color)}
                 className="pointer-events-none select-none"
               >
                 {to - from > feature.name.length * 6 ? feature.name : ''}

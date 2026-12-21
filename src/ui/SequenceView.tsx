@@ -1,3 +1,4 @@
+import {labelInk} from './annotationDisplay';
 import {workspace} from './Workspace';
 import {Navigator,SequenceTools} from './Navigator';
 import { translationMarker } from './translationMarker';
@@ -1100,6 +1101,7 @@ function AnnotationLanes({ doc, start, width, charWidth, onSelect }: {
                   left: `${from * charWidth}px`,
                   width: `${span * charWidth}px`,
                   backgroundColor: band.color,
+                  color:labelInk(band.color),
                   clipPath: clip,
                   opacity: band.kind === 'primer' ? 0.85 : 1,
                   paddingLeft: pointsLeft ? `${tip + 3}px` : '3px',

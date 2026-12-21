@@ -1,3 +1,4 @@
+import {labelInk} from './annotationDisplay';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {CutSite} from '../core/enzymes';
 import {MapBase,MapCaret,useMapCaret} from './MapBases';
@@ -186,7 +187,7 @@ export function ArcMap({doc,sites,tracks,rings,rotation,zoom,selection,onSelect}
           <title>{f.name+' · '+(f.start+1)+'–'+f.end}</title>
           <path d={arrow(a,b,lo,hi,y,f.strand)} fill={featureColor(f)}/>
           {tracks.mapLabels&&room>f.name.length*6+16&&<text transform={turn(mid)} x={cx} y={top+y+11}
-            fontSize={11} fontWeight={600} textAnchor="middle" fill="white" stroke="#0004" strokeWidth={2} paintOrder="stroke">{f.name}</text>}
+            fontSize={11} fontWeight={600} textAnchor="middle" fill={labelInk(featureColor(f))}>{f.name}</text>}
         </g>;
       }))}
     </svg>
