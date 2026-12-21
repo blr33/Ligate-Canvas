@@ -543,6 +543,7 @@ export default function App() {
   return (
     <RepositoryContext.Provider value={{selector:repositorySelector,location:primer=>{
       const source=primer.oligoId?store.oligos.find(p=>p.id===primer.oligoId):undefined;
+      if(!source&&primer.genbank)return 'GenBank · sequence only';
       if(!source)return 'Sequence only · '+(doc?.name??'');
       const name=source.repositoryId?projects.find(p=>p.id===source.repositoryId)?.name??'Unavailable project':'Global';
       return name+' · '+csvLocation(source.repositoryId);
@@ -1419,7 +1420,7 @@ function ExportPanel({doc,download}: {doc:DnaSequence; download:(text:string,nam
   const [colors,setColors] = useState(true);
   const name = doc.name+(format==='csv'?'-primers':'')+'.'+format;
   function save() {
-    const file = format==='gb' ? toGenBank(colors ? doc : {...doc,features:doc.features.map(f=>({...f,color:undefined}))})
+    const file = format==='gb' ? toGenBank(doc,colors)
       : format==='csv' ? oligosToCsv(doc.primers) : toFasta(doc);
     download(file,name);
   }

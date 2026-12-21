@@ -20,6 +20,8 @@ export interface Feature {
 }
 
 export interface Primer {
+  /** Source qualifiers for a document-local primer from a GenBank record. */
+  genbank?: Pick<Feature,'type'|'color'|'notes'>;
   /** When set, the repository array carries the user-defined row order. */
   manualOrder?: boolean;
   /** Absent for the global repository in this workspace. */

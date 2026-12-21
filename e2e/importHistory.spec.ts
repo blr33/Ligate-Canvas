@@ -182,3 +182,24 @@ test('crowded GenBank primer features start hidden and remain individually avail
   await page.getByText('Show matches').click();
   await expect(bars).toHaveCount(6);
 });
+
+test('GenBank records with stored primer letters open on the primer track and in the panel',async({page})=>{
+  const entries=Array.from({length:5},(_,i)=>
+    '     primer          1..8\n                     /label="Saved'+i+'"\n                     /note="sequence: ACGTACGT"').join('\n');
+  const text='LOCUS       Example 20 bp ds-DNA circular SYN\nFEATURES             Location/Qualifiers\n'+entries+'\nORIGIN\n        1 acgtacgtac gtacgtacgt\n//\n';
+  await drop(page,'[aria-label="Import ZIP or folder"]','primers.gb',Buffer.from(text).toString('base64'));
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByLabel('Selected files')).toContainText('5 attached primers');
+  await dialog.getByRole('button',{name:'Import 1 record'}).click();
+  await page.locator('[data-file-id]').getByText('Example',{exact:true}).click();
+  const arrows=page.locator('[data-line] [data-primer-id]');
+  await expect(arrows).toHaveCount(2);
+  await page.getByText(/3 more primers/).click();
+  await expect(arrows).toHaveCount(5);
+  await page.getByRole('button',{name:'Primers',exact:true}).click();
+  await expect(page.locator('tr[data-attached-primer]')).toHaveCount(5);
+  await page.getByRole('button',{name:'Saved0',exact:true}).click();
+  await expect(page.locator('[data-seq-editor]')).toHaveValue('ACGTACGT');
+  await page.getByRole('button',{name:'Annotations',exact:true}).click();
+  await expect(page.getByText(/No annotations yet/)).toBeVisible();
+});

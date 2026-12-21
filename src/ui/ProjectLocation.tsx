@@ -1,3 +1,4 @@
+import {restorePrimerRecords} from '../core/genbank';
 import {Settings} from './Settings';
 import {archiveChanged,archiveLocal,rememberLocal} from './Versions';
 import {useEffect,useRef,useState} from 'react';
@@ -32,7 +33,7 @@ export function restoreLocal(){
     for(const item of items)readRecord(JSON.stringify(item));
     const store=useStore.getState();
     rememberLocal(data);
-    store.loadProject({documents,proteins,notes,folders,folderOf,oligos,alignments});
+    store.loadProject({documents:documents.map(restorePrimerRecords),proteins,notes,folders,folderOf,oligos,alignments});
     if(activeId && items.some(i=>i.id===activeId))store.setActive(activeId);
     store.say('Restored local work.');
   }catch{ /* The app can still run with browser storage disabled. */ }

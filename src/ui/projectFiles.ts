@@ -1,3 +1,4 @@
+import {restorePrimerRecords} from '../core/genbank';
 import {oligosToCsv} from '../core/oligos';
 import {inventory,leaf,locateRecords,parentPath,reconcileFolders} from './workspaceTree';
 import {serializeRecord,parseRecord} from '../core/recordFile';
@@ -25,7 +26,7 @@ export function readRecord(raw:string):Item {
   if((item.kind!==undefined && item.kind!=='dna' && item.kind!=='protein')||
     typeof item.seq!=='string'||!Array.isArray(item.features)||!Array.isArray(item.history)||
     (item.kind!=='protein' && !Array.isArray(item.primers)))throw Error('Invalid sequence');
-  return item;
+  return item.kind==='protein'?item:restorePrimerRecords(item);
 }
 
 type FileName={title:string;leaf:string};
