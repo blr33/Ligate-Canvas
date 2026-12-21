@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="250" height="46" viewBox="0 0 250 46" role="img" aria-labelledby="t">
+  <title id="t">Download for Windows</title>
+  <rect x=".5" y=".5" width="249" height="45" rx="22.5" fill="#16594D" stroke="#16463B"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2">
+    <path d="M27 12v14m-5.5-5.5L27 26l5.5-5.5" stroke="white"/>
+    <path d="M18 27v3a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-3" stroke="#FFA880"/>
+  </g>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="50" y="21" font-size="15" font-weight="700" fill="white">Download for Windows</text>
+    <text x="50" y="35" font-size="11" fill="#E3F0EC">Windows 10 &amp; 11 · installer</text>
+  </g>
+</svg>
