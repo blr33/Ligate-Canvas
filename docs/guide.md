@@ -110,3 +110,7 @@ Drag across cells or hold Shift and use the arrow keys to select a rectangle. Co
 Start typing in the last row to reveal another blank row. Enter or leave the row to save a valid record. An incomplete draft stays temporary until it has a valid sequence. Finish it before closing the library or switching repositories.
 
 Drag a numbered handle to move a row, or focus the handle and press Alt+Up or Alt+Down. Changing the order affects only the current repository. When filtering, hidden rows keep their positions. Choose **Repository actions → Sort by name** to restore automatic name sorting.
+
+Click **+** in the header to add a text column. Click a heading to sort the repository, drag it to move it, or drag its right edge to resize. Use **Repository actions → Manage columns** to hide or restore columns. Layout preferences stay on this device. Hiding a column keeps its data in the CSV.
+
+Right-click a saved row or click its number. **Copy** puts visible cells on the clipboard in display order. **Duplicate** makes an independent record. **Attach to sequence…** links the row to a DNA document. **Move to repository…** preserves links. **Delete** leaves attached copies in their documents and removes the library link. View binding information in the sequence's Primers panel.

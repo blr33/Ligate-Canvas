@@ -148,3 +148,74 @@ test('new rows, range copy and custom library order persist',async({page,context
   await page.getByText('Sort by name',{exact:true}).click();
   await expect.poll(names).toEqual(['Alpha','Beta','Gamma']);
 });
+
+test('column layout persists, including custom cells, visibility and widths',async({page})=>{
+  await page.goto('/');
+  const open=page.getByRole('button',{name:'Primer repository',exact:true});
+  await open.click();
+  const sheet=page.getByLabel('Primer spreadsheet');
+  await expect(sheet.locator('thead th')).toHaveText(['#','Name','Sequence (5′ → 3′)','Length','Tm','Notes','Date added','+']);
+  await sheet.getByLabel('Add column').click();
+  await page.getByLabel('Column name').fill('Template');
+  await page.getByRole('dialog').getByRole('button',{name:'Add column'}).click();
+  for(const [name,bases] of [['A','ACGTACGT'],['B','CCTA']]){
+    await page.getByLabel('New primer name').fill(name);
+    await page.getByLabel('New primer Template').fill('Demo');
+    await page.getByLabel('New primer sequence').fill(bases);
+    await page.getByLabel('New primer sequence').press('Enter');
+  }
+  await sheet.getByRole('button',{name:'Length',exact:true}).click();
+  await expect(sheet.locator('tbody tr').first().getByLabel('Name of B')).toBeVisible();
+  const notes=sheet.getByRole('button',{name:'Notes',exact:true});
+  await notes.dragTo(sheet.getByRole('button',{name:'Name',exact:true}));
+  await expect(sheet.locator('th').nth(1)).toHaveText('Notes');
+  const handle=sheet.getByLabel('Resize Notes');
+  const box=(await handle.boundingBox())!;
+  const width=(await notes.boundingBox())!.width;
+  await page.mouse.move(box.x+2,box.y+4);
+  await page.mouse.down();
+  await page.mouse.move(box.x+72,box.y+4,{steps:5});
+  await page.mouse.up();
+  await page.getByLabel('Repository actions').click();
+  await page.getByText('Manage columns',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'Length'}).uncheck();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await open.click();
+  await expect(sheet.locator('th').nth(1)).toHaveText('Notes');
+  expect((await notes.boundingBox())!.width).toBeGreaterThan(width+20);
+  await expect(sheet.getByRole('button',{name:'Length',exact:true})).toHaveCount(0);
+  await expect(sheet.getByLabel('Template of A')).toHaveValue('Demo');
+});
+
+test('row menu copies, duplicates, moves and confirms deletion',async({page,context})=>{
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await page.goto('/');
+  await page.getByRole('navigation',{name:'Main'}).getByLabel('Create new').click();
+  await page.getByRole('dialog').getByRole('button',{name:'Project',exact:true}).first().click();
+  await page.getByLabel('Project name').fill('Trial');
+  await page.getByRole('button',{name:'Create project'}).click();
+  await page.getByRole('button',{name:'Primer repository',exact:true}).click();
+  const scope=page.getByLabel('Primer repository scope');
+  await scope.selectOption('');
+  await page.getByLabel('New primer name').fill('Test');
+  await page.getByLabel('New primer sequence').fill('ACGT');
+  await page.getByLabel('New primer sequence').press('Enter');
+  const run=async(name:string,command:string)=>{
+    await page.getByLabel('Name of '+name,{exact:true}).click({button:'right'});
+    await page.getByRole('menuitem',{name:command,exact:true}).click();
+  };
+  await run('Test','Copy');
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('Test\tACGT');
+  await run('Test','Duplicate');
+  await run('Test copy','Move to repository…');
+  await page.getByLabel('Destination repository').selectOption({label:'Trial'});
+  await page.getByRole('dialog').getByRole('button',{name:'Move'}).click();
+  await expect(page.getByLabel('Name of Test copy')).toHaveCount(0);
+  await scope.selectOption({label:'Project · Trial'});
+  await run('Test copy','Delete');
+  await page.getByRole('dialog').getByRole('button',{name:'Delete'}).click();
+  await expect(page.getByLabel('Name of Test copy')).toHaveCount(0);
+  await scope.selectOption('');
+  await expect(page.getByLabel('Name of Test',{exact:true})).toHaveValue('Test');
+});

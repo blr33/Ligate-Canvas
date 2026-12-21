@@ -22,11 +22,13 @@ export function ActionMenu({ label, x, y, actions, close, trigger }: {
     };
     window.addEventListener('pointerdown',away);
     window.addEventListener('resize',close);
-    window.addEventListener('scroll',close,true);
+    // Focusing a cell may queue a scroll event before its context menu opens.
+    const frame=requestAnimationFrame(()=>window.addEventListener('scroll',close,true));
     window.addEventListener('blur',close);
     return ()=>{
       window.removeEventListener('pointerdown',away);
       window.removeEventListener('resize',close);
+      cancelAnimationFrame(frame);
       window.removeEventListener('scroll',close,true);
       window.removeEventListener('blur',close);
     };

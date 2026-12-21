@@ -470,7 +470,9 @@ test('a primer edited in the repository changes on the sequence too', async ({ p
   await page.getByLabel('New primer name').fill('oBLR10');
   await page.getByLabel('New primer sequence').fill('TTTACACTTTATGCTTCCGGCTCG');
   await page.getByRole('button', { name: 'add', exact: true }).click();
-  await page.getByRole('button', { name: 'add to sequence' }).click();
+  await page.getByLabel('Name of oBLR10').click({button:'right'});
+  await page.getByRole('menuitem',{name:'Attach to sequence…'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Attach'}).click();
 
   // Renaming the repository entry renames it wherever it is used.
   await page.getByLabel('Name of oBLR10').fill('oBLR11');
