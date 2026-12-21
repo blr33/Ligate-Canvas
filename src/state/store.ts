@@ -58,7 +58,7 @@ interface AppState {
   searchOpen:boolean;
   setDisplay:(patch:Partial<Pick<AppState,'zoom'|'rotation'|'linearSplit'|'sidebarOpen'|'searchOpen'|'tracks'|'showEnzymes'|'showFrames'>>)=>void;
   toggleTrack:(key:Track)=>void;
-  toggleHidden:(id:string)=>void;
+  toggleHidden:(id:string|string[])=>void;
   beginGesture:()=>void;
   closedTabs: string[];
   loadProject: (data:Tracked)=>void;
@@ -307,7 +307,7 @@ export const useStore = create<AppState>((rawSet, get) => {
   toggleTrack:key=>set(s=>({tracks:{...s.tracks,[key]:!s.tracks[key]}})),
   toggleHidden:id=>set(s=>{
     const hidden=new Set(s.hidden);
-    if(!hidden.delete(id))hidden.add(id);
+    for(const key of Array.isArray(id)?id:[id])if(!hidden.delete(key))hidden.add(key);
     return {hidden};
   }),
   closedTabs: [],

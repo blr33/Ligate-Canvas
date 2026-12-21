@@ -1,3 +1,4 @@
+import {isPrimerAnnotation} from './annotationDisplay';
 import {PrimerLocation} from './RepositoryContext';
 import { useMemo, useState } from 'react';
 import type { CutSite } from '../core/enzymes';
@@ -84,7 +85,7 @@ export function EnzymesTable({ doc, cutSites, onlyUniqueCutters, onSelect }: Com
   );
 }
 
-export function FeaturesTable({ doc, onSelect, onRemove, hidden, toggleHidden }: Common & { hidden:Set<string>; toggleHidden:(id:string)=>void; onRemove: (id: string) => void }) {
+export function FeaturesTable({ doc, onSelect, onRemove, hidden, toggleHidden }: Common & { hidden:Set<string>; toggleHidden:(id:string|string[])=>void; onRemove: (id: string) => void }) {
   const [query,setQuery] = useState('');
   const [editing,setEditing]=useState<Feature|null>(null);
   const [translations,setTranslations] = useState(false);
@@ -92,7 +93,12 @@ export function FeaturesTable({ doc, onSelect, onRemove, hidden, toggleHidden }:
   const [filter,setFilter] = useState('');
   const available = translations ? doc.features.filter(f=>!f.translationDeleted && CODING_TYPES.has(f.type)) : doc.features;
   const types = [...new Set(available.map(f=>f.type))].sort();
-  const active = types.includes(filter) ? filter : '';
+  const hasPrimers=available.some(isPrimerAnnotation);
+  const active = types.includes(filter)||(hasPrimers&&filter==='@primers') ? filter : '';
+  const matches=available.filter(f=>(!active || (active==='@primers'?isPrimerAnnotation(f):f.type===active))
+    && f.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const keys=matches.filter(f=>!translations||!hidden.has(doc.id+'/'+f.id)).map(f=>visibilityKey(f.id));
+  const visible=keys.filter(key=>!hidden.has(key));
   if (doc.features.length === 0) return <Empty>No annotations yet. Select bases on the sequence, then Create annotation.</Empty>;
   return (
     <Scroll>
@@ -105,8 +111,15 @@ export function FeaturesTable({ doc, onSelect, onRemove, hidden, toggleHidden }:
       <select className="max-w-36 rounded border border-current/20 px-2 py-1" aria-label="Annotation type filter"
         value={active} onChange={e=>setFilter(e.target.value)}>
         <option value="">All annotations</option>
+        {hasPrimers&&<option value="@primers">Primer annotations</option>}
         {types.map(t=><option key={t} value={t}>{t==='rep_origin'?'Origin (rep_origin)':t}</option>)}
       </select>
+      {(active||query.trim())&&keys.length>0&&<div className="flex w-full items-center gap-3 text-xs">
+        <span>{visible.length} of {keys.length} visible</span>
+        <button className="ml-auto disabled:opacity-40" disabled={!visible.length} onClick={()=>toggleHidden(visible)}>Hide matches</button>
+        <button className="disabled:opacity-40" disabled={visible.length===keys.length}
+          onClick={()=>toggleHidden(keys.filter(key=>hidden.has(key)))}>Show matches</button>
+      </div>}
       </div>
       <table className="w-full text-[12px]">
         <thead>
@@ -119,8 +132,7 @@ export function FeaturesTable({ doc, onSelect, onRemove, hidden, toggleHidden }:
           </tr>
         </thead>
         <tbody>
-          {available.filter(f=>(!active || f.type===active)
-            && f.name.toLowerCase().includes(query.trim().toLowerCase())).map((f) => (
+          {matches.map((f) => (
             <tr
               key={f.id}
               onDoubleClick={()=>setEditing(f)}

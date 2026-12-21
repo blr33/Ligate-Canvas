@@ -133,3 +133,52 @@ test('folder versions persist in the project and open independently',async({page
   await versions.last().click();
   await expect(page.locator('[data-record-tab]').filter({hasText:'pDemo restored'})).toHaveCount(1);
 });
+
+test('review a batch, remove individual files and resolve a destination conflict',async({page})=>{
+  await page.getByLabel('Import ZIP or folder').click();
+  const dialog=page.getByRole('dialog',{name:'Import project files'});
+  const input=dialog.locator('input[type=file]').first();
+  const files=['one.fa','two.fa'].map(name=>({name,mimeType:'text/plain',buffer:Buffer.from('>'+name+'\nACGTACGT\n')}));
+  await input.setInputFiles(files);
+  const preview=dialog.getByRole('list',{name:'Selected files'});
+  await expect(preview.getByRole('listitem')).toHaveCount(2);
+  await preview.getByLabel('Remove one.fa from import').click();
+  await expect(preview).not.toContainText('one.fa');
+  await expect(dialog.getByRole('button',{name:'Import 1 record'})).toBeEnabled();
+  await preview.getByLabel('Remove two.fa from import').click();
+  await expect(dialog.getByRole('button',{name:'Import 0 records'})).toBeDisabled();
+  await input.setInputFiles(files);
+  await preview.getByLabel('Remove one.fa from import').click();
+  await dialog.getByLabel('New folder').fill('Example project');
+  const submit=dialog.getByRole('button',{name:'Import 1 record'});
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole('button',{name:'Use Example project 2'}).click();
+  await submit.click();
+  await expect(page.locator('[data-file-id]').filter({hasText:'two.fa'})).toHaveCount(1);
+  await expect(page.locator('[data-file-id]').filter({hasText:'one.fa'})).toHaveCount(0);
+});
+
+test('crowded GenBank primer features start hidden and remain individually available',async({page})=>{
+  const annotations=Array.from({length:6},(_,i)=>
+    '     '+(i===0?'misc_feature':i===1?'primer_bind':'primer').padEnd(16)+'1..18\n                     /label="Archive'+i+'"\n                     /ApEinfo_fwdcolor="#ffffaa"').join('\n');
+  const data='LOCUS       Example 20 bp ds-DNA circular SYN\nFEATURES             Location/Qualifiers\n'+annotations+'\nORIGIN\n        1 acgtacgtac gtacgtacgt\n//\n';
+  await drop(page,'[aria-label="Import ZIP or folder"]','demo.gb',Buffer.from(data).toString('base64'));
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByLabel('Selected files')).toContainText('5 primer annotations initially hidden');
+  await dialog.getByRole('button',{name:'Import 1 record'}).click();
+  await page.locator('[data-file-id]').getByText('Example',{exact:true}).click();
+  const bars=page.locator('[data-line] button').filter({hasText:/Archive/});
+  await expect(bars).toHaveCount(1);
+  await expect(bars).toHaveText('Archive0');
+  await expect(bars).toHaveCSS('color','rgb(16, 22, 20)');
+  await page.getByText('5 primer annotations hidden').click();
+  await expect(bars).toHaveCount(6);
+  await page.getByRole('button',{name:'Annotations',exact:true}).click();
+  await page.getByLabel('Find annotation').fill('Archive');
+  await page.getByText('Hide matches').click();
+  await expect(bars).toHaveCount(0);
+  await page.getByLabel('Show Archive1').check();
+  await expect(bars).toHaveCount(1);
+  await page.getByText('Show matches').click();
+  await expect(bars).toHaveCount(6);
+});

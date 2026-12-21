@@ -1,3 +1,4 @@
+import {annotationDisplay} from './ui/annotationDisplay';
 import {useExplorer,workspace,WorkspaceDialogs,SmartFolders,Companion,layout} from './ui/Workspace';
 import {archiveWorkspace,copyPath,revealOnDisk} from './ui/Portable';
 import { Glyph } from './ui/Glyph';
@@ -86,7 +87,9 @@ export default function App() {
   const item = store.activeItem();
   const protein = store.activeProtein();
   const note = store.activeNote();
-  const {hidden,tracks,linearSplit,toggleTrack,sidebarOpen,searchOpen}=store;
+  const {tracks,linearSplit,toggleTrack,sidebarOpen,searchOpen}=store;
+  const {hidden,keys,count}=useMemo(()=>annotationDisplay(doc,store.hidden),[doc,store.hidden]);
+  const togglePrimerFeatures=()=>store.toggleHidden(keys.filter(key=>hidden.has(key)===(count>0)));
   const displayed = useMemo(()=>doc && hidden.size ? {...doc,features:doc.features.filter(f=>!hidden.has(doc.id+'/'+f.id))} : item,[doc,item,hidden]);
   const viewTracks = useMemo(()=>({...tracks,hiddenTranslations:hidden}),[tracks,hidden]);
   const [dialog, setDialog] = useState<DialogKind>(null);
@@ -830,7 +833,9 @@ export default function App() {
                 {tab==='map'?'Circular':tab==='sequence'?'Sequence':tab==='linear'?'Linear':VIEW_LABELS[tab]}
               </button>
             ))}
-            {doc && <Visibility view={store.view} tracks={tracks} toggle={toggleTrack}
+            {count>0&&<button className="rounded bg-teal/10 px-2 py-1 text-xs" onClick={togglePrimerFeatures}
+              title="Show imported primer annotations on this record">{count} primer {count===1?'annotation':'annotations'} hidden</button>}
+            {doc && <Visibility primerCount={keys.length} hiddenCount={count} togglePrimerFeatures={togglePrimerFeatures} view={store.view} tracks={tracks} toggle={toggleTrack}
               linear={linearSplit} setLinear={linearSplit=>store.setDisplay({linearSplit})} cuts={store.showEnzymes}
               toggleCuts={store.toggleShowEnzymes} frames={store.showFrames} toggleFrames={store.toggleShowFrames}/>}
             {doc && <>
@@ -1446,7 +1451,7 @@ function SidePanel({
   download: (text:string,name:string)=>void;
   onAttach: ()=>void;
   hidden: Set<string>;
-  toggleHidden: (id:string)=>void;
+  toggleHidden: (id:string|string[])=>void;
   repository:React.ReactNode;
 }) {
   const store = useStore();

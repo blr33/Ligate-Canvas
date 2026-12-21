@@ -138,3 +138,9 @@ Right-click a saved row or click its number. **Copy** puts visible cells on the 
 - Add a column using **+**. Choose text, number, checkbox or dropdown. For a dropdown, separate choices with commas. Expanded view freezes the first visible data column by default. Change this under **Manage columns**.
 - Drag across saved rows in Notes or custom fields and press Cmd+D or Ctrl+D to copy the top row down the selection. Undo reverses the group.
 - Open **… → Filters & views**, choose a column, enter a search and save a named view. The view remembers the filter and column layout. Selecting a text metadata column allows case-insensitive replacement across matching rows after confirmation. Clear filters with **×**.
+
+### Reviewing a batch before import
+
+Check the blue filenames under the drop zone. Use **×** on a row to exclude that file and all its records from the pending import. The original stays untouched. If the folder already exists, choose the suggested name or enter your own.
+
+When a record has five or more annotations typed as `primer` or `primer_bind`, Canvas starts with those annotations hidden. Click the hidden count to reveal them, or use **Tracks → Primer annotations**. These annotations remain in the document and do not populate the primer library. In **Annotations**, search by name or filter by type and choose **Hide matches** or **Show matches** to change the group in one step.
