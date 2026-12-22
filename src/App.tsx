@@ -208,7 +208,7 @@ export default function App() {
     store.say(parts.join(' ') || 'Nothing to open.');
   }, [store]);
 
-  // Open the example plasmid on first run so every view has something to show.
+  // Open pUC19 example on first run so every view has something to show.
   useEffect(() => {
     const store = useStore.getState();
     if (store.items().length === 0) {
@@ -441,7 +441,7 @@ export default function App() {
       {name:'Protocol',icon:'M4 4h16v16H4z M7 8h1m3 0h6M7 12h1m3 0h6M7 16h1m3 0h6',items:[
         command('Protocol entry',make('notebook','Purpose\n\nMaterials\n\nProcedure\n\nNotes'))]},
       {name:'DNA / RNA sequence',icon:'M6 2c0 10 12 10 12 20 M18 2c0 10-12 10-12 20 M7 5h10M9 9h6M9 15h6M7 19h10',items:[
-        command('New plasmid',make('plasmid')),command('New linear DNA',make('linear')),command('New RNA',make('rna')),
+        command('New plasmid',make('plasmid')),command('Open pUC19 example',()=>store.addImported([demoPlasmid()],[])),command('New linear DNA',make('linear')),command('New RNA',make('rna')),
         command('New part',make('part')),dialog('New DNA / RNA alignment','compare'),
         ...(doc?[dialog('Align sequencing reads','sanger')]:[]),command('Import sequence files…',()=>fileInput.current?.click())]},
       {name:'Protein / AA sequence',icon:'M3 17l6-9 6 8 6-9 M3 17h1 M9 8h1 M15 16h1 M21 7h1',run:make('protein'),items:[
@@ -1367,9 +1367,9 @@ function StartScreen({ onNew }: { onNew: () => void }) {
       <div className="flex gap-2">
         <button
           className="rounded bg-navy px-3 py-1.5 text-[12px] text-white dark:bg-teal dark:text-navy"
-          onClick={() => store.openDocument(demoPlasmid())}
+          onClick={() => store.addImported([demoPlasmid()],[])}
         >
-          Open the example plasmid
+          Open pUC19 example
         </button>
         <button
           className="rounded border border-current/20 px-3 py-1.5 text-[12px] hover:bg-current/10"

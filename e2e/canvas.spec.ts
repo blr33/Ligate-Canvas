@@ -27,3 +27,13 @@ test('notebook outline follows the text and tucks away in compact windows', asyn
   await expect(outline).toBeHidden();
   await expect(page.getByLabel('Entry text')).toHaveText('Observations');
 });
+
+test('open a fresh pUC19 alongside a recovered workspace',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('navigation',{name:'Main'}).getByLabel('Create new').click();
+  await page.getByLabel('Search creation commands').fill('pUC19');
+  await page.getByRole('button',{name:'Open pUC19 example'}).click();
+  await expect(page.locator('[data-file-id]').filter({hasText:'pDemo'})).toHaveCount(1);
+  await expect(page.locator('[data-file-id]').filter({hasText:'pUC19'})).toContainText('2,686 bp');
+  await expect(page.locator('[data-record-tab]')).toHaveCount(2);
+});

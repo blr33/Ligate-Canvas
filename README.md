@@ -14,10 +14,12 @@
 
 ## Try it with the example project
 
-1. Launch Canvas and choose **Set up later** to explore without creating files. Open **pDemo** in the example project.
+1. Launch Canvas and choose **Set up later** to explore without creating files. The example project opens **pUC19** (2,686 bp). In an existing workspace, use **New → DNA / RNA sequence → Open pUC19 example** for a fresh copy.
 2. Select **Split**. Click a feature on the map to highlight the corresponding sequence. Click an amino acid to select its codon. Yellow **M** marks methionine anywhere in a translation. An asterisk marks a stop.
 3. Open **Annotations** to inspect a feature, or **History** to review previous saves. Use **Export files** for a GenBank or FASTA copy.
 4. When you want to keep your work, open **Projects → Set path** and choose a dedicated empty folder. Wait for **Saved** before closing the app.
+
+The [bundled example](src/ui/pUC19.gb) uses [GenBank M77789.2](https://www.ncbi.nlm.nih.gov/nuccore/M77789.2) with seven display annotations. [Addgene #50005](https://www.addgene.org/50005/) lists the corresponding backbone. Canvas uses the public reference and does not claim a sequence match to a specific deposit. See [example provenance](docs/guide.md#example-provenance).
 
 ## Keep a reference open
 
