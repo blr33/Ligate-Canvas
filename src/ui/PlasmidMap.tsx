@@ -1,3 +1,4 @@
+import {siteSelection} from './siteSelection';
 import {ArcMap} from './ArcMap';
 import {useZoom} from './Zoom';
 import {useStore} from '../state/store';
@@ -173,7 +174,7 @@ export default function PlasmidMap({ tracks, doc, cutSites, onlyUniqueCutters, s
           onClick={e=>{
             e.stopPropagation();
             onSelect(site
-              ? {start:item.siteStart,end:Math.min(n,item.siteStart+item.enzyme.size),strand:item.strand}
+              ? siteSelection(doc,item)
               : {start:item.start,end:item.end,strand:item.strand},e.shiftKey);
           }}>
           {site&&<line x1={tick.x} y1={tick.y} x2={start.x} y2={start.y} stroke="currentColor" opacity={0.6}/>}

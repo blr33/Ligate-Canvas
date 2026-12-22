@@ -1,3 +1,4 @@
+import {siteSelection,selectionPieces} from './siteSelection';
 import {labelInk} from './annotationDisplay';
 import {useZoom} from './Zoom';
 import type { Tracks } from './Visibility';
@@ -119,7 +120,7 @@ export default function LinearMap({ tracks, doc, cutSites, onlyUniqueCutters, se
           const labelY = AXIS_Y - 38 - (topHeight - 1 - row) * 14;
           return (
             <g key={`${site.enzyme.name}-${site.topCut}-${i}`} className="cursor-pointer hover:underline"
-              onClick={e => onSelect({ start: site.siteStart, end: Math.min(n, site.siteStart + site.enzyme.size), strand: site.strand }, e.shiftKey)}>
+              onClick={e => onSelect(siteSelection(doc,site), e.shiftKey)}>
               <text x={at} y={labelY} fontSize={11} textAnchor="middle" fill="currentColor" opacity={0.75}>
                 {`${site.enzyme.name} (${site.topCut + 1})`}
               </text>
@@ -131,16 +132,15 @@ export default function LinearMap({ tracks, doc, cutSites, onlyUniqueCutters, se
 
         {/* The backbone, and the selected stretch of it. */}
         <line x1={LEFT} y1={AXIS_Y} x2={LEFT + TRACK} y2={AXIS_Y} stroke="currentColor" strokeWidth={letters?1:3} opacity={0.55} />
-        {selection && (
-          <rect
-            x={x(Math.min(selection.start, selection.end))}
+        {selectionPieces(selection,n).map(piece=>(
+          <rect key={piece.start} data-linear-selection
+            x={x(piece.start)}
             y={AXIS_Y - (letters?21:9)}
-            width={Math.max(1.5, x(Math.max(selection.start, selection.end)) - x(Math.min(selection.start, selection.end)))}
+            width={Math.max(1.5,x(piece.end)-x(piece.start))}
             height={letters?42:18}
-            fill="#54c6aa"
-            opacity={0.35}
+            fill="#54c6aa" opacity={0.35} pointerEvents="none"
           />
-        )}
+        ))}
         {!letters && <rect data-linear-backbone x={LEFT} y={AXIS_Y-12} width={TRACK} height={24}
           fill="transparent" className="cursor-text" onClick={e=>{
             const rect=e.currentTarget.getBoundingClientRect();

@@ -1,3 +1,4 @@
+import {uniqueCutters} from './core/enzymes';
 import {annotationDisplay} from './ui/annotationDisplay';
 import {useExplorer,workspace,WorkspaceDialogs,SmartFolders,Companion,layout} from './ui/Workspace';
 import {archiveWorkspace,copyPath,revealOnDisk} from './ui/Portable';
@@ -255,6 +256,10 @@ export default function App() {
     const target = state.active();
     if (!target) return;
     const selection = state.selection;
+    if (selection && selection.end > target.seq.length) {
+      state.say('This selection crosses the origin. Re-index before editing it.');
+      return;
+    }
     const start = selection ? selection.start : Math.min(state.cursor ?? target.seq.length, target.seq.length);
     setPendingEdit({
       mode: selection ? 'replace' : 'insert',
@@ -269,6 +274,10 @@ export default function App() {
     const target = state.active();
     if (!target) return;
     const selection = state.selection;
+    if (selection && selection.end > target.seq.length) {
+      state.say('This selection crosses the origin. Re-index before editing it.');
+      return;
+    }
     if (selection) {
       setPendingEdit({ mode: direction==='cut'?'cut':'delete', start: selection.start, end: selection.end, initial: '' });
       return;
@@ -297,7 +306,13 @@ export default function App() {
           duplicateItem: () => {if(item)setExplorer({kind:'copy',item});},
           importSequences: () => setDialog('import'),
           insertBases: () => setDialog('insert'),
-          replaceSelection: () => setDialog(store.selection ? 'replace' : 'insert'),
+          replaceSelection: () => {
+            if (doc && store.selection && store.selection.end > doc.seq.length) {
+              store.say('This selection crosses the origin. Re-index before editing it.');
+              return;
+            }
+            setDialog(store.selection ? 'replace' : 'insert');
+          },
           deleteSelection: () => askBeforeDeleting('backward'),
           copyAs: (form) => copy(selectedText === '' ? '' : asForm(selectedText, form), SEQUENCE_FORM_LABELS[form].toLowerCase()),
           saveNote: note ? () => saveNote(note) : item?manualSave:undefined,
@@ -1293,7 +1308,7 @@ function Body({ item, tracks, linearSplit, toggleIndices, openTranslation, onCre
           </div>}
         <SequenceView
           doc={doc}
-          cutSites={cutSites}
+          cutSites={store.onlyUniqueCutters ? uniqueCutters(cutSites) : cutSites}
           selection={store.selection}
           onSelect={store.select}
           tracks={tracks}

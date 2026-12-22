@@ -1,3 +1,4 @@
+import {selectionPieces,visibleEnd} from './siteSelection';
 import {labelInk} from './annotationDisplay';
 import {workspace} from './Workspace';
 import {Navigator,SequenceTools} from './Navigator';
@@ -264,7 +265,7 @@ export default function SequenceView({
         onMessage?.('Nothing inserted.');
         return;
       }
-      if (selection) onPlaceCursor?.(anchor.current === selection.start ? selection.end : selection.start);
+      if (selection) onPlaceCursor?.(anchor.current === selection.start ? visibleEnd(selection.end,length) : selection.start);
       return;
     }
     if (key === 'Backspace' && typed !== '') {
@@ -305,7 +306,7 @@ export default function SequenceView({
       let next: number;
       if (key === 'Home') next = Math.floor(Math.max(0, active - (active === length ? 1 : 0)) / perLine) * perLine;
       else if (key === 'End') next = Math.min(length, (Math.floor(active / perLine) + 1) * perLine);
-      else if (selection && !e.shiftKey) next = (moves[key] as number) < 0 ? selection.start : selection.end;
+      else if (selection && !e.shiftKey) next = (moves[key] as number) < 0 ? selection.start : visibleEnd(selection.end,length);
       else next = active + (moves[key] as number);
       next = Math.max(0, Math.min(length, next));
       if (e.shiftKey) {
@@ -381,7 +382,7 @@ export default function SequenceView({
     e.preventDefault();
     focusInput();
     // Right-clicking inside the selection keeps it; anywhere else moves the cursor there.
-    const inside = selection && position >= selection.start && position <= selection.end;
+    const inside = selectionPieces(selection,length).some(p=>position>=p.start && position<=p.end);
     if (!inside) {
       anchor.current = position;
       span(position, position);
@@ -389,8 +390,9 @@ export default function SequenceView({
     setMenu({ x: e.clientX, y: e.clientY });
   };
 
+  const pieces=selectionPieces(selection,length);
   const selectionName = selection
-    ? `${doc.name} ${formatBases(selection.start + 1)}-${formatBases(selection.end)}`
+    ? `${doc.name} ${formatBases(selection.start + 1)}-${formatBases(visibleEnd(selection.end,length))}`
     : doc.name;
 
   return (
@@ -443,10 +445,8 @@ export default function SequenceView({
           const width = Math.min(perLine, length - start);
           const end = start + width;
           const last = end >= length;
-          const highlight = selection && selection.start < end && selection.end > start
-            ? { from: Math.max(selection.start, start), to: Math.min(selection.end, end) }
-            : selection && selection.end-length>start
-            ? {from:start,to:Math.min(selection.end-length,end)} : null;
+          const highlights=pieces.filter(p=>p.start<end && p.end>start)
+            .map(p=>({from:Math.max(p.start,start),to:Math.min(p.end,end)}));
           const caretHere = !selection && caret !== null && caret >= start && (caret < end || (last && caret === end));
           return (
             <div key={start} data-line={start} style={{marginBottom:config.rowGap}} className="relative isolate">
@@ -462,8 +462,8 @@ export default function SequenceView({
                 onSelect={selectTrack}
                 selectCodon={selectCodon}
               />
-              {highlight && (
-                <div
+              {highlights.map(highlight=>(
+                <div key={highlight.from}
                   className="pointer-events-none absolute inset-y-0"
                   data-selection-fill
                   style={{
@@ -474,8 +474,8 @@ export default function SequenceView({
                 >
                   {selection && (['start','end'] as const).map(side => {
                     const left = side === 'start';
-                    if ((left ? highlight.from : highlight.to) !== selection[side]) return null;
-                    return <span key={side} title={String(left?selection.start+1:selection.end)} data-selection-edge={side}
+                    if (left ? highlight.from!==selection.start : highlight.to!==visibleEnd(selection.end,length)) return null;
+                    return <span key={side} title={String(left?selection.start+1:visibleEnd(selection.end,length))} data-selection-edge={side}
                       className={`absolute inset-y-0 w-[2px] bg-teal ${left?'left-0':'right-0'}`}>
                       <span className="absolute top-0 h-[5px] w-[8px] left-1/2 -translate-x-1/2 pointer-events-auto cursor-ew-resize"
                         onMouseDown={e=>{
@@ -489,7 +489,7 @@ export default function SequenceView({
                     </span>;
                   })}
                 </div>
-              )}
+              ))}
               {caretHere && (
                 <div
                   className={`pointer-events-none absolute inset-y-0 w-[2px] -translate-x-px ${focused ? 'seq-caret bg-navy dark:bg-teal' : 'bg-current opacity-30'}`}

@@ -1,3 +1,4 @@
+import {siteSelection} from './siteSelection';
 import {labelInk} from './annotationDisplay';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {CutSite} from '../core/enzymes';
@@ -150,9 +151,8 @@ export function ArcMap({doc,sites,tracks,rings,rotation,zoom,selection,onSelect}
         </g>)}
       </g>}
       {labels.map(({site,pos,x,lane},i)=>{
-        const start=wrap(site.siteStart);
         const y=top-35-lane*17;
-        return <g key={i} className="cursor-pointer hover:underline" onClick={e=>choose(e,{start,end:Math.min(n,start+site.enzyme.size),strand:site.strand})}>
+        return <g key={i} className="cursor-pointer hover:underline" onClick={e=>choose(e,siteSelection(doc,site))}>
           <polyline points={xy(pos)+' '+xy(pos,-23)+' '+x+','+(y+3)} stroke="currentColor" opacity=".42" fill="none"/>
           <text x={x} y={y} fontSize={12} textAnchor="middle">{site.enzyme.name}</text>
         </g>;
