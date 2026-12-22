@@ -3,7 +3,7 @@
  * bases: a feature after the edit shifts, a feature that spans it grows or
  * shrinks, and a feature entirely inside a deletion goes away with it.
  */
-import { newId, normalizeSeq, reverseComplement, subsequence, translate } from './sequence';
+import { newId, normalizeSeq, reverseComplement, subsequence, translate, setOrigin } from './sequence';
 import type { DnaSequence, Feature, HistoryStep } from './types';
 
 function step(kind: string, description: string): HistoryStep {
@@ -20,6 +20,16 @@ function moveEdge(at: number, start: number, end: number, length: number): numbe
 
 /** Replace the bases in [start, end) with `insert`, moving the features. */
 export function replaceRange(doc: DnaSequence, start: number, end: number, insert: string): DnaSequence {
+  // For an edit spanning the origin, rotate to the first untouched
+  // position. The replaced arc is now one suffix, with one undo event.
+  if(doc.topology==='circular' && end>doc.seq.length){
+    const n=doc.seq.length;
+    if(!n || start<0 || start>=n || end-start>n)return doc;
+    const offset=end-n;
+    const rotated=setOrigin(doc,offset);
+    const result=replaceRange(rotated,start-offset,n,insert);
+    return {...result,features:result.features.map(f=>({...f,wraps:f.end>result.seq.length}))};
+  }
   const bases = doc.molecule==='rna' ? normalizeSeq(insert).replaceAll('T','U') : normalizeSeq(insert);
   const from = Math.max(0, Math.min(start, doc.seq.length));
   const to = Math.max(from, Math.min(end, doc.seq.length));
@@ -27,6 +37,14 @@ export function replaceRange(doc: DnaSequence, start: number, end: number, inser
 
   const features: Feature[] = [];
   for (const f of doc.features) {
+    if(doc.topology==='circular' && f.end>doc.seq.length && to===doc.seq.length && to>from){
+      const head=f.end-doc.seq.length;
+      const tail=f.start<from;
+      if(head>=from && tail) features.push({...f,start:0,end:seq.length,wraps:false});
+      else if(tail)features.push({...f,end:seq.length+head,wraps:true});
+      else if(head>0 && from>0)features.push({...f,start:0,end:Math.min(head,from),wraps:false});
+      continue;
+    }
     // A feature wholly inside what was removed goes with it.
     if (f.start >= from && f.end <= to && to > from) continue;
     const moved = {

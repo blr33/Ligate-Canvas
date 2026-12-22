@@ -79,8 +79,10 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
     window.addEventListener(changed,refresh);
     return ()=>{request++;window.removeEventListener(changed,refresh);};
   },[id]);
+  const [baseline,pin]=useState<{item:ReturnType<typeof readRecord>;at:string}>();
+  useEffect(()=>{pin(undefined);compare(undefined);},[id]);
   const [comparison,compare]=useState<{id:string;rows:[string,string,string][];at:string}>();
-  async function open(v:Version,diff=false){
+  async function open(v:Version,diff:boolean|'pin'=false){
     try{
       const source=project;
       const value=source?await source.readVersion(v):await localRequest<string|string[]>(s=>s.get([id,v.at,v.token,v.mode,v.name]));
@@ -88,8 +90,9 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
       if(!raw || source!==project)throw Error();
       const item=readRecord(raw);
       if(item.id!==id)throw Error();
+      if(diff==='pin'){pin({item,at:v.at});compare(undefined);return;}
       if(diff){
-        const now=useStore.getState().items().find(i=>i.id===id);
+        const now=baseline?.item??useStore.getState().items().find(i=>i.id===id);
         if(!now)throw Error();
         const a=Object.entries(item), b=new Map<string,unknown>(Object.entries(now));
         const old=new Map<string,unknown>(a);
@@ -97,7 +100,22 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
         for(const key of new Set([...old.keys(),...b.keys()])){
           const before=JSON.stringify(old.get(key)),after=JSON.stringify(b.get(key));
           if(before===after)continue;
-          if(key==='seq'&&item.kind!=='notebook'&&now.kind!=='notebook'){
+          if(['features','primers','customFields','blocks'].includes(key)){
+            const index=(value:unknown)=>new Map<string,unknown>(Array.isArray(value)
+              ?value.map((r,i)=>[String(r.id??i),r] as [string,unknown]):Object.entries(value??{}));
+            const left=index(old.get(key)),right=index(b.get(key));
+            for(const id of new Set([...left.keys(),...right.keys()])){
+              const l=left.get(id),r=right.get(id);
+              if(JSON.stringify(l)===JSON.stringify(r))continue;
+              const name=(r as {name?:string})?.name??(l as {name?:string})?.name??id;
+              const values=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'?v as Record<string,unknown>:{value:v};
+              const x=values(l),y=values(r);
+              for(const field of new Set([...Object.keys(x),...Object.keys(y)])){
+                if(JSON.stringify(x[field])!==JSON.stringify(y[field]))rows.push([key+' · '+name+' · '+field,
+                  JSON.stringify(x[field])?.slice(0,500)??'—',JSON.stringify(y[field])?.slice(0,500)??'—']);
+              }
+            }
+          }else if(key==='seq'&&item.kind!=='notebook'&&now.kind!=='notebook'){
             let k=0;while(k<item.seq.length&&item.seq[k]===now.seq[k])k++;
             rows.push(['Sequence · first change at '+(k+1),item.seq.length+' · '+item.seq.slice(k,k+32),now.seq.length+' · '+now.seq.slice(k,k+32)]);
           }else{
@@ -123,14 +141,16 @@ export function Versions({id,close}:{id:string;close?:()=>void}){
     {!rows.length && <p className="py-2 opacity-65">No saved versions yet.</p>}
     {comparison?.id===id&&<div className="version-diff">
       <button className="float-right" aria-label="Close comparison" onClick={()=>compare(undefined)}>×</button>
-      <strong>{new Date(comparison.at).toLocaleString()} vs current</strong>
-      {!comparison.rows.length?' · No changes':<table><thead><tr><th>Field</th><th>Saved</th><th>Current</th></tr></thead>
-        <tbody>{comparison.rows.map(([field,old,now])=><tr key={field}><th>{field}</th><td>{old}</td><td>{now}</td></tr>)}</tbody></table>}
+      <strong>{new Date(comparison.at).toLocaleString()} vs {baseline?new Date(baseline.at).toLocaleString():'current'}</strong>
+      {!comparison.rows.length?' · No changes':<table><thead><tr><th>Field</th><th>Saved</th><th>{baseline?'Pinned':'Current'}</th></tr></thead>
+        <tbody>{comparison.rows.map(([field,old,now],i)=><tr key={i}><th>{field}</th><td>{old}</td><td>{now}</td></tr>)}</tbody></table>}
     </div>}
+    {baseline&&<button className="my-2 underline" onClick={()=>{pin(undefined);compare(undefined);}}>Clear pinned version · {new Date(baseline.at).toLocaleString()}</button>}
     <ol className="max-h-[38vh] overflow-auto">{rows.filter(v=>v.id===id).map(v=>
       <li key={v.at+v.token} className="flex items-center gap-2 border-t border-current/10 py-2">
         <div className="min-w-0 flex-1"><div>{v.mode} · {new Date(v.at).toLocaleString()}</div>
           <div className="truncate opacity-60">{v.name}</div></div>
+        <button title="Pin as comparison target" onClick={()=>void open(v,'pin')}>Pin</button>
         <button onClick={()=>void open(v,true)}>Compare</button>
         <button className="text-teal hover:underline" onClick={()=>void open(v)}>Open copy</button>
       </li>)}</ol>

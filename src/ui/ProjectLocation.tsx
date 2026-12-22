@@ -1,4 +1,8 @@
-import {restorePrimerRecords} from '../core/genbank';
+import {createPortal} from 'react-dom';
+import {recover,persist} from './recovery';
+import {CsvReview,type Conflict} from './CsvReview';
+import {WorkspaceTools} from './WorkspaceTools';
+import {restoreDocument} from './workspaceAdapter';
 import {Settings} from './Settings';
 import {archiveChanged,archiveLocal,rememberLocal} from './Versions';
 import {useEffect,useRef,useState} from 'react';
@@ -22,18 +26,18 @@ function needsSetup(){
   try{return !localStorage.getItem(setupKey)&&!localStorage.getItem(recoveryKey);}
   catch{return true;}
 }
-export function restoreLocal(){
+export async function restoreLocal(){
   try{
-    const raw=localStorage.getItem(recoveryKey);
+    const raw=await recover();
     if(!raw)return;
     const {data,activeId}=JSON.parse(raw) as {data:Tracked;activeId:string|null};
     const {documents,proteins,notes,folders,folderOf,oligos,alignments}=data;
     const items=[...documents,...proteins,...notes];
-    if(!items.length || ![folders,oligos,alignments].every(Array.isArray)||!folderOf)return;
+    if(![folders,oligos,alignments].every(Array.isArray)||!folderOf)return;
     for(const item of items)readRecord(JSON.stringify(item));
     const store=useStore.getState();
     rememberLocal(data);
-    store.loadProject({documents:documents.map(restorePrimerRecords),proteins,notes,folders,folderOf,oligos,alignments});
+    store.loadProject({documents:documents.map(restoreDocument),proteins,notes,folders,folderOf,oligos,alignments});
     if(activeId && items.some(i=>i.id===activeId))store.setActive(activeId);
     store.say('Restored local work.');
   }catch{ /* The app can still run with browser storage disabled. */ }
@@ -42,6 +46,7 @@ const describe=(error:unknown)=>error instanceof Error?error.message:String(erro
 
 export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLButtonElement|null>;onPath:(path:string)=>void}){
 
+  const [review,setReview]=useState<{conflict:Conflict;finish:(rows:Tracked['oligos']|null)=>void}>();
   const [options,setOptions]=useState(preferences);
   const [setup,setSetup]=useState(needsSetup);
   const welcome=useRef<HTMLDialogElement>(null);
@@ -72,12 +77,12 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
       const generation=revision.current;
       const data=trackedOf(useStore.getState());
       const project=disk.current;
-      try{
-        if(!project)localStorage.setItem(recoveryKey,JSON.stringify({data,activeId:useStore.getState().activeId}));
-      }catch(e){setError('Local recovery unavailable. '+describe(e));return Promise.resolve();}
+      const activeId=useStore.getState().activeId;
+      const savedAt=Date.now();
       queue.current=queue.current.then(async()=>{
         if(project)await project.save(data,manual);
         else {
+          await persist(JSON.stringify({data,activeId,savedAt}));
           try{await archiveLocal(data,manual);}
           catch(e){if(generation===revision.current){dirty.current=false;setStatus('Saved locally');setError('Local recovery saved. Version history unavailable. '+describe(e));}return;}
         }
@@ -87,11 +92,12 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
           setError('');
           setStatus(project?'Saved':'Saved locally');
         }
-      }).catch(e=>{setError('Save failed. '+describe(e));setStatus('');});
+      }).catch(e=>{setError('Save failed. '+describe(e));setStatus('Unsaved');});
       return queue.current;
     }
     save.current=flush;
     function manual(){
+      if(useStore.getState().readOnly){useStore.getState().say('Read-only mode');return;}
       dirty.current=true;revision.current++;
       setStatus('Saving…');
       void flush(useStore.getState().activeId);
@@ -102,7 +108,7 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
       const current=trackedOf(state);
       if(!(Object.keys(current) as (keyof Tracked)[]).some(key=>current[key]!==prev[key]))return;
       // Never replace a previous recovery with the startup example.
-      if(!disk.current && !prev.documents.length && !prev.notes.length && !prev.proteins.length && !state.notes.length && !state.proteins.length)return;
+      if(!disk.current && !prev.documents.length && !prev.notes.length && !prev.proteins.length && !state.notes.length && !state.proteins.length && !state.oligos.length && !state.alignments.length && !prev.folders.length && state.documents.length)return;
 
       dirty.current=true;revision.current++;
       schedule();
@@ -119,7 +125,7 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
       if(options.enabled && !disk.current){
         try{
           const state=useStore.getState();
-          localStorage.setItem(recoveryKey,JSON.stringify({data:trackedOf(state),activeId:state.activeId}));
+          localStorage.setItem(recoveryKey,JSON.stringify({data:trackedOf(state),activeId:state.activeId,savedAt:Date.now()}));
           return;
         }catch{ /* Warn before leaving with unsaved changes. */ }
       }
@@ -138,20 +144,23 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
   }
   async function choose(){
     if(busy)return;
+    if(useStore.getState().readOnly){setError('Unlock the workspace before switching folders.');return;}
     setBusy(true);setError('');
     try{
       const target=await chooseDisk();
       if(!target)return;
       if(dirty.current && options.enabled)await save.current();
       const next=new Project(target);
-      const contents=await next.open();
+      const contents=await next.open(conflict=>new Promise(resolve=>{
+        setReview({conflict,finish:rows=>{setReview(undefined);resolve(rows);}});
+      }));
       if(contents && dirty.current)throw Error('Unsaved changes. Choose a new empty folder to save a copy before opening another project.');
       const recovered=next.relocated?'Found '+next.relocated+' moved or renamed record'+(next.relocated===1?'':'s')+'. Update the index and open this workspace?':'Open this workspace and replace the current view?';
       if(contents&&!window.confirm((target.name||'Workspace')+'\n'+recovered))return;
       window.clearTimeout(timer.current);timer.current=undefined;
       suspended.current=true;
       if(contents)useStore.getState().loadProject(contents);
-      disk.current=next;archiveChanged(next);
+      disk.current=next;setOutside('');archiveChanged(next);
       const path=target.name||'Selected directory';
       setLabel(path);onPath(path);
       finishSetup();
@@ -160,7 +169,7 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
       suspended.current=false;
       await save.current();
       if(!contents&&!dirty.current){
-        try{localStorage.removeItem(recoveryKey);}catch{ /* folder saved */ }
+        try{await persist(null);}catch{ /* folder saved */ }
       }
     }catch(e){
       if(!(e instanceof DOMException && e.name==='AbortError'))setError(describe(e));
@@ -189,13 +198,15 @@ export function ProjectLocation({trigger,onPath}:{trigger:React.RefObject<HTMLBu
     return ()=>{live=false;clearInterval(poll);window.removeEventListener('focus',check);};
   },[busy]);
   return <div className="ml-auto flex min-w-0 items-center gap-2 pr-3 text-xs">
+    <WorkspaceTools path={label}/>
+    {review&&createPortal(<CsvReview {...review}/>,document.body)}
     {branch&&<span className="truncate max-w-32" title={'Git branch · '+branch}>⑂ {branch}</span>}
-    {outside&&<span role="alert" title={outside} className="text-amber-700">External change · Reopen folder</span>}
+    {outside&&!error&&<span role="alert" title={outside} className="text-amber-700">Conflict · Reopen folder</span>}
     {setup&&<dialog ref={welcome} aria-labelledby="setup-title" aria-describedby="setup-help"
       className="m-auto w-[min(424px,92vw)] rounded-xl border border-current/10 bg-white p-6 text-navy shadow-2xl backdrop:bg-navy/30 dark:bg-navy-700 dark:text-white"
       onCancel={e=>{e.preventDefault();if(!busy){setError('');finishSetup();}}}
       onKeyDown={e=>e.stopPropagation()}>
-      <img src="/ligate-icon.svg" alt="Ligate Canvas" width="42" height="42" className="mb-4"/>
+      <img src="/ligate-icon.svg" alt="Ligate" width="42" height="42" className="mb-4"/>
       <h2 id="setup-title" className="text-xl font-semibold tracking-tight">Where should Ligate save your work?</h2>
       <div id="setup-help" className="mt-3 space-y-3 text-[13px] leading-5">
         <p>Choose an empty folder for a new workspace, or open an existing Ligate folder. Your sequences, notes and primers stay on this computer.</p>

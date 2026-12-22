@@ -114,7 +114,7 @@ body {
 .canvas-tabs button:first-of-type{max-width:215px;overflow:hidden;text-overflow:ellipsis}
 .canvas-crumbs{display:flex;align-items:center;justify-content:space-between;padding:13px 20px 6px;gap:14px;font-size:14px}
 .canvas-crumbs strong{font-size:19px;letter-spacing:-.4px}
-.canvas-crumbs button{order:1;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--wash);border:1px solid var(--rule);border-radius:7px;font-size:12px;color:var(--muted)}
+.canvas-crumbs button:not(.crumb-link){order:1;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--wash);border:1px solid var(--rule);border-radius:7px;font-size:12px;color:var(--muted)}
 .canvas-crumbs kbd{font-size:10px}
 nav[aria-label=Views]{padding:0 20px;gap:0 20px;border-color:var(--rule)}
 nav[aria-label=Views] button[aria-pressed]{font-size:13px;letter-spacing:normal;text-transform:none;padding-block:10px;opacity:.8}
@@ -175,7 +175,7 @@ nav[aria-label=Views]>button[aria-haspopup=menu]{background:var(--accent);color:
 /* Document workspace */
 .canvas-crumbs {gap:6px;padding:8px 14px;border-bottom:1px solid var(--rule);font-size:12px}
 .canvas-crumbs strong{font-size:15px;letter-spacing:-.2px}
-.canvas-crumbs button{border:none;background:transparent;padding:5px 7px;gap:6px}
+.canvas-crumbs button:not(.crumb-link){border:none;background:transparent;padding:5px 7px;gap:6px}
 .canvas-crumbs button:hover,.tool-toggle:hover{background:var(--selected)}
 .canvas-tabs [data-preview=true]{font-style:italic}
 .document-tools{display:flex;align-items:center;gap:5px;padding:6px 12px;background:var(--wash);border-bottom:1px solid var(--rule);flex-wrap:wrap}
@@ -212,7 +212,7 @@ nav[aria-label=Views]>button[aria-haspopup=menu]{background:var(--accent);color:
 [data-density=compact] .canvas-tabs [data-record-tab]{padding-block:4px}
 [data-density=compact] .canvas-library input{min-height:26px}
 [data-density=compact] .canvas-crumbs{padding-block:3px}
-@media(max-width:960px){.canvas-crumbs button{font-size:11px;padding:3px}.document-tools nav[aria-label=Views] button[aria-pressed]{padding-inline:6px}.canvas-inspectors button{padding:0 4px}}
+@media(max-width:960px){.canvas-crumbs button:not(.crumb-link){font-size:11px;padding:3px}.document-tools nav[aria-label=Views] button[aria-pressed]{padding-inline:6px}.canvas-inspectors button{padding:0 4px}}
 .sequence-tools,.map-output{display:flex;align-items:center;gap:8px;color:var(--muted)}
 .sequence-tools button{font-size:17px;height:24px;width:24px;display:grid;place-items:center;border-radius:5px}
 .sequence-tools button[aria-pressed=true]{color:var(--accent);background:var(--selected)}
@@ -240,3 +240,11 @@ nav[aria-label=Views]>button[aria-haspopup=menu]{background:var(--accent);color:
 .canvas-page .date-line::after{content:'';flex:1;height:1px;background:var(--rule)}
 .canvas-page .date-line label{background:transparent;border:0;padding-left:4px;font-weight:600;color:var(--accent)}
 table[data-frozen=true] tr>:nth-child(2){position:sticky;left:0;z-index:2;background:var(--paper);box-shadow:1px 0 var(--rule)}
+
+body.workspace-focus :is(aside,nav[aria-label="Main"],.tool-toggle),
+body.hide-commands button[aria-label="Search commands"],
+body.hide-create [data-create-button],body.hide-views [data-view-button]{display:none!important}
+.version-diff{max-height:38vh;overflow:auto}
+.version-diff table{width:100%;table-layout:fixed;overflow-wrap:anywhere}
+.version-diff td{vertical-align:top;padding:5px;background:rgb(205 84 60 / 10%)}
+.version-diff td:last-child{background:rgb(38 160 120 / 12%)}

@@ -14,19 +14,26 @@ export function saveBlob(blob:Blob,name:string){
 
 // Use the normal writer to preserve collision handling and stable IDs. Never
 // enumerate arbitrary files from a user's workspace or include their .git data.
-export async function portableZip(data:Tracked,source:Project|null){
+export async function portableZip(data:Tracked,source:Project|null,allowMissing=false){
   const files=new Map<string,string>();
   const memory:Disk={name:'Snapshot',list:async()=>[],read:async p=>files.get(p)??null,
     write:async(p,t)=>{files.set(p,t);},mkdir:async p=>{files.set(p+'/','');},
     remove:async()=>{},rmdir:async()=>{}};
   const snapshot=source?.snapshotOn(memory)??new Project(memory);
   if(source){
+    const missing=new Set<string>();
     for(const v of snapshot.versions){
       const path='Ligate versions/'+v.token+'.ligate';
       if(files.has(path))continue;
       const raw=await source.readVersion(v);
-      if(raw===null)throw Error('A saved version is missing. No archive created.');
+      if(raw===null){
+        if(!allowMissing)throw Error('A saved version is missing. No archive created.');
+        missing.add(v.token);continue;
+      }
       files.set(path,raw);
+    }
+    if(missing.size){
+      snapshot.versions=snapshot.versions.filter(v=>!missing.has(v.token));
     }
   }
   await snapshot.save(data);
@@ -36,9 +43,17 @@ export async function archiveWorkspace(){
   const store=useStore.getState();
   try{
     const project=currentProject();
-    const bytes=await portableZip(trackedOf(store),project);
-    saveBlob(new Blob([new Uint8Array(bytes)],{type:'application/zip'}),'Canvas-'+new Date().toISOString().slice(0,10)+'.zip');
-    store.say(project?'Workspace ZIP with saved versions':'Workspace ZIP · current records only');
+    let bytes;
+    let partial=false;
+    try{bytes=await portableZip(trackedOf(store),project);}
+    catch(e){
+      if(!(e instanceof Error) || !e.message.startsWith('A saved version is missing'))throw e;
+      if(!window.confirm('Missing version files. Export all current records and available history? The original workspace will stay unchanged.'))return;
+      partial=true;
+      bytes=await portableZip(trackedOf(store),project,true);
+    }
+    saveBlob(new Blob([new Uint8Array(bytes)],{type:'application/zip'}),(partial?'Ligate-partial-history-':'Ligate-')+new Date().toISOString().slice(0,10)+'.zip');
+    store.say(partial?'Workspace ZIP · incomplete history':project?'Workspace ZIP with saved versions':'Workspace ZIP · current records only');
   }catch(e){store.say(String(e));}
 }
 export async function copyPath(id:string){

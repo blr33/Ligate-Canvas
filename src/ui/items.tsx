@@ -539,7 +539,7 @@ export function NotebookView({ entry, items, onChange, onOpen }: {
         if(!files.length)return;
         e.preventDefault();e.stopPropagation();
         void insertImages(files,(e.target as HTMLElement).closest<HTMLElement>('[data-block]')?.dataset.block);
-      }} className="min-h-0 flex-1 overflow-auto px-2 py-6">
+      }} data-scroll-view className="min-h-0 flex-1 overflow-auto px-2 py-6">
         <div className="canvas-page mx-auto max-w-5xl px-[5%] pt-3 pb-32">
           <div className="mr-7 mb-4 flex items-center gap-2 border-b border-teal/70">
             <svg width="19" height="22" viewBox="0 0 18 22" fill="currentColor" className="shrink-0 opacity-30" aria-hidden><path d="M2 1h8v6h6v14H2zM11 1l5 5h-5z"/></svg>

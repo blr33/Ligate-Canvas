@@ -66,7 +66,11 @@ export interface HistoryStep {
  */
 export type MoleculeType = 'plasmid' | 'linear' | 'oligo' | 'rna' | 'part';
 
-export interface DnaSequence {
+interface RecordDetails {
+  customFields?:Record<string,string>;
+  trashed?:{folder:string|null;at:string};
+}
+export interface DnaSequence extends RecordDetails {
   id: string;
   /** Absent on records written before protein and notebook items existed. */
   kind?: 'dna';
@@ -82,7 +86,7 @@ export interface DnaSequence {
 }
 
 /** A protein, held as its own item rather than as a view of some DNA. */
-export interface ProteinSequence {
+export interface ProteinSequence extends RecordDetails {
   id: string;
   kind: 'protein';
   name: string;
@@ -104,7 +108,7 @@ export type NoteBlock =
   | { id: string; kind: 'table'; caption: string; header: string[]; rows: string[][]; align?: ('left'|'center'|'right')[][] };
 
 /** A notebook entry: dated text and tables, with the items it refers to. */
-export interface NotebookEntry {
+export interface NotebookEntry extends RecordDetails {
   attachment?:{name:string;data:string};
   id: string;
   kind: 'notebook';
