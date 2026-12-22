@@ -1855,7 +1855,6 @@ export function EditBasesDialog({ mode, doc, start, end, initial, onClose, onApp
     if (writing || (!removing && clean === '')) return;
     if(mode==='cut'){
       const text=subsequence(doc,start,end);
-      if(end>doc.seq.length){setError('Select a range that does not cross the sequence origin.');return;}
       setWriting(true);
       try{await navigator.clipboard.writeText(text);}
       catch{setWriting(false);setError('Could not copy to the clipboard. No bases were removed.');return;}
@@ -1871,7 +1870,7 @@ export function EditBasesDialog({ mode, doc, start, end, initial, onClose, onApp
   const title = mode==='cut'?'Cut bases?':mode === 'delete'
     ? `Delete ${removed.toLocaleString('en-US')} base${removed === 1 ? '' : 's'}?`
     : mode === 'replace'
-      ? `Replace bases ${start + 1}\u2013${end}?`
+      ? `Replace bases ${start + 1}\u2013${end>doc.seq.length?end-doc.seq.length:end}?`
       : `Insert bases at ${start + 1}?`;
 
   return (
@@ -1888,12 +1887,13 @@ export function EditBasesDialog({ mode, doc, start, end, initial, onClose, onApp
       }
     >
       {error&&<p role="alert" className="mb-2 text-red-600">{error}</p>}
+      {end>doc.seq.length&&<p className="mb-3 font-semibold">This selection crosses the origin. The first remaining base becomes position 1.</p>}
       {removing ? (
         <>
           <p className="mb-2 opacity-70">
-            {`Bases ${start + 1}\u2013${end} of ${doc.name} will be ${mode==='cut'?'copied to the clipboard and removed':'removed'}. Annotations move with the bases, and the change can be undone.`}
+            {`Bases ${start + 1}\u2013${end>doc.seq.length?end-doc.seq.length:end} of ${doc.name} will be ${mode==='cut'?'copied to the clipboard and removed':'removed'}. Annotations move with the bases, and the change can be undone.`}
           </p>
-          <p className="seq-mono break-all rounded bg-current/5 p-2">{preview(doc.seq.slice(start, end))}</p>
+          <p className="seq-mono break-all rounded bg-current/5 p-2">{preview(subsequence(doc,start,end))}</p>
         </>
       ) : (
         <>

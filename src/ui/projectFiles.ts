@@ -1,4 +1,4 @@
-import {restorePrimerRecords} from '../core/genbank';
+import {restoreDocument} from './workspaceAdapter';
 import {oligosToCsv} from '../core/oligos';
 import {inventory,leaf,locateRecords,parentPath,reconcileFolders} from './workspaceTree';
 import {serializeRecord,parseRecord} from '../core/recordFile';
@@ -8,6 +8,7 @@ import { readNote } from './noteFile';
 
 export interface Disk {
   name:string;
+  stamp?:(path:string)=>Promise<string|null>;
   list:(path:string)=>Promise<[string,boolean][]>;
   read:(path:string)=>Promise<string|null>;
   mkdir:(path:string)=>Promise<void>;
@@ -21,12 +22,14 @@ const safe=(s:string)=>s.replace(/[\x00-\x1f<>:"/\\|?*]/g,'_').slice(0,90).trim(
 
 export function readRecord(raw:string):Item {
   const item=parseRecord(raw);
+  if(item.customFields!==undefined && (!item.customFields || typeof item.customFields!=='object' ||
+    Array.isArray(item.customFields)||Object.values(item.customFields).some(v=>typeof v!=='string')))throw Error('Invalid custom fields');
   if(typeof item.id!=='string'||!item.id||typeof item.name!=='string')throw Error('Invalid record');
   if(item.kind==='notebook')return readNote(raw);
   if((item.kind!==undefined && item.kind!=='dna' && item.kind!=='protein')||
     typeof item.seq!=='string'||!Array.isArray(item.features)||!Array.isArray(item.history)||
     (item.kind!=='protein' && !Array.isArray(item.primers)))throw Error('Invalid sequence');
-  return item.kind==='protein'?item:restorePrimerRecords(item);
+  return item.kind==='protein'?item:restoreDocument(item);
 }
 
 type FileName={title:string;leaf:string};
@@ -125,14 +128,18 @@ export class Project {
   }
   private directories=new Map<string,string>();
   pathFor(id:string){return this.ids.get(id)??this.directories.get(id);}
-  async externalChange(){
-    if(await this.disk.read(manifest)!==this.index)return manifest;
-    for(const [p,text] of [...this.files,...this.csv]){
-      if(await this.disk.read(p)!==text)return p;
+  private stamps=new Map<string,string|null>();
+  private backups=new Map<string,string>();
+  async externalChange(full=false){
+    for(const [path,expected] of new Map<string,string|null>([[manifest,this.index],...this.files,...this.csv])){
+      const stamp=await this.disk.stamp?.(path);
+      if(!full && stamp!=null && this.stamps.get(path)===stamp)continue;
+      if(await this.disk.read(path)!==expected)return path;
+      if(stamp!==undefined)this.stamps.set(path,stamp);
     }
     return null;
   }
-  async open():Promise<Tracked|null>{
+  async open(review?:(conflict:import('./CsvReview').Conflict)=>Promise<Tracked['oligos']|null>):Promise<Tracked|null>{
     const raw=await this.disk.read(manifest);
     if(raw===null){
       const entries=await this.disk.list('');
@@ -177,7 +184,15 @@ export class Project {
     for(const [path,text] of repositories(data,plan.paths)){
       const existing=await this.disk.read(path);
       if(existing===text)this.csv.set(path,text);
-      else if(existing!==null)throw Error('External CSV at '+path+'. Move it aside before opening, then import your changes.');
+      else if(existing!==null){
+        if(!review)throw Error('External CSV at '+path+'. Review changes before opening.');
+        const current=data.oligos.filter(p=>repositoryPath(data,p.repositoryId)===path);
+        const added=await review({path,raw:existing,current});
+        if(!added)throw new DOMException('Cancelled','AbortError');
+        data.oligos.push(...added.map(p=>({...p,repositoryId:current[0]?.repositoryId})));
+        this.csv.set(path,existing);
+        this.backups.set(path,existing);
+      }
     }
     this.dirs=plan.dirs;this.directories=plan.paths;
     this.index=raw;
@@ -232,6 +247,12 @@ export class Project {
       if(!this.files.has(path)&&await this.disk.read(path)!==null)
         throw Error('A file already exists at '+path+'. Choose another name.');
     }
+    for(const [path,raw] of this.backups){
+      const dir='CSV backup '+new Date().toISOString().replace(/:/g,'-')+' '+crypto.randomUUID().slice(0,8);
+      await this.disk.mkdir(dir);
+      await this.disk.write(dir+'/Primers.csv',raw,null);
+      this.backups.delete(path);
+    }
     if(snapshots.size)await this.disk.mkdir('Ligate versions');
     for(const [token,text] of snapshots)await this.disk.write(versionPath(token),text,null);
     for(const dir of dirs)if(!this.dirs.has(dir))await this.disk.mkdir(dir);
@@ -239,14 +260,15 @@ export class Project {
       const old=this.files.get(path)??null;
       if(old===text)continue;
       await this.disk.write(path,text,old);
-      this.files.set(path,text);
+      this.files.set(path,text);this.stamps.delete(path);
     }
     for(const [path,text] of csv){
       if(this.csv.get(path)===text)continue;
       await this.disk.write(path,text,this.csv.get(path)??null);
-      this.csv.set(path,text);
+      this.csv.set(path,text);this.stamps.delete(path);
     }
     if(index!==this.index)await this.disk.write(manifest,index,this.index);
+    if(index!==this.index)this.stamps.delete(manifest);
     this.index=index;this.versions=versions;
     // A move is complete only after both the new copy and index are durable.
     for(const {id,path,item} of records){
@@ -276,7 +298,7 @@ export async function chooseDisk():Promise<Disk|null> {
     const name=await invoke<string|null>('choose_project');
     if(!name)return null;
     const op=<T,>(action:string,path:string,text?:string,expected?:string|null)=>invoke<T>('project_file',{root:name,action,path,text,expected});
-    return {name,list:path=>invoke<[string,boolean][]>('project_entries',{root:name,path}),read:p=>op('read',p),mkdir:p=>op('mkdir',p),write:(p,t,e)=>op('write',p,t,e),
+    return {name,stamp:path=>op<string|null>('stamp',path),list:path=>invoke<[string,boolean][]>('project_entries',{root:name,path}),read:p=>op('read',p),mkdir:p=>op('mkdir',p),write:(p,t,e)=>op('write',p,t,e),
       remove:(p,e)=>op('remove',p,undefined,e),rmdir:p=>op('rmdir',p)};
   }
   if(!host.showDirectoryPicker)throw Error('Folder access requires desktop Chrome, Edge or the Ligate desktop app.');
@@ -298,6 +320,13 @@ export async function chooseDisk():Promise<Disk|null> {
     }catch(e){if(e instanceof DOMException&&e.name==='NotFoundError')return null;throw e;}
   }
   return {name:root.name,read,
+    async stamp(path){
+      const {dir,name}=await parent(path);
+      const handle=await dir.getFileHandle(name);
+      if(!handle.getFile)return null;
+      const file=await handle.getFile();
+      return file.lastModified===undefined?null:file.lastModified+'-'+file.size;
+    },
     async list(path){
       const dir=await directory(path?path.split('/'):[]);
       const entries:[string,boolean][]=[];

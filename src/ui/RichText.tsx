@@ -1,3 +1,4 @@
+import {useStore} from "../state/store";
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '../core/types';
 import { clean, escapeText } from './NotePrint';
@@ -39,6 +40,7 @@ function tasks(node:HTMLElement){
 }
 
 export function RichText({block,onChange}: {block:TextBlock; onChange:(next:TextBlock)=>void}) {
+  const locked=useStore(s=>s.readOnly);
   const editor = useRef<HTMLDivElement>(null);
   const previous = useRef<TextBlock | null>(null);
   useLayoutEffect(() => {
@@ -48,6 +50,7 @@ export function RichText({block,onChange}: {block:TextBlock; onChange:(next:Text
   },[block]);
 
   const sync = () => {
+    if(locked)return;
     const node = editor.current!;
     tasks(node);
     const next = {...block,text:node.innerText,html:clean(node.innerHTML)};
@@ -55,6 +58,7 @@ export function RichText({block,onChange}: {block:TextBlock; onChange:(next:Text
     onChange(next);
   };
   function run(cmd:string, value?:string) {
+    if(useStore.getState().readOnly)return;
     editor.current?.focus();
     if (cmd === 'createLink') {
       value = window.prompt('Link URL (https://, http:// or mailto:)')?.trim();
@@ -64,7 +68,7 @@ export function RichText({block,onChange}: {block:TextBlock; onChange:(next:Text
   }
   return <div className="w-full">
     <div ref={editor} className="note-text min-h-28 px-1 py-1 text-[14px] leading-6 wrap-anywhere whitespace-pre-wrap outline-none"
-      aria-label="Entry text" role="textbox" aria-multiline contentEditable suppressContentEditableWarning
+      aria-label="Entry text" role="textbox" aria-multiline aria-readonly={locked} contentEditable={!locked} suppressContentEditableWarning
       onKeyDown={e=>{
         const bracket=(e.metaKey||e.ctrlKey) && (e.key==='['||e.key===']');
         if(!bracket && e.key!=='Tab')return;
@@ -102,6 +106,7 @@ export function TextTools({area,menu,setMenu}:{area:React.RefObject<HTMLDivEleme
     return ()=>{container?.removeEventListener('focusin',focus);document.removeEventListener('selectionchange',changed);};
   },[area]);
   function run(cmd:string,value?:string){
+    if(useStore.getState().readOnly)return;
     const target=last.current?.isConnected?last.current:area.current?.querySelector<HTMLElement>('.note-text');
     if(!target)return;
     target.focus();

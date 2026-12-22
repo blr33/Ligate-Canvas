@@ -1,3 +1,4 @@
+import {Crumbs} from './ui/WorkspaceTools';
 import {uniqueCutters} from './core/enzymes';
 import {annotationDisplay} from './ui/annotationDisplay';
 import {useExplorer,workspace,WorkspaceDialogs,SmartFolders,Companion,layout} from './ui/Workspace';
@@ -256,10 +257,6 @@ export default function App() {
     const target = state.active();
     if (!target) return;
     const selection = state.selection;
-    if (selection && selection.end > target.seq.length) {
-      state.say('This selection crosses the origin. Re-index before editing it.');
-      return;
-    }
     const start = selection ? selection.start : Math.min(state.cursor ?? target.seq.length, target.seq.length);
     setPendingEdit({
       mode: selection ? 'replace' : 'insert',
@@ -274,10 +271,6 @@ export default function App() {
     const target = state.active();
     if (!target) return;
     const selection = state.selection;
-    if (selection && selection.end > target.seq.length) {
-      state.say('This selection crosses the origin. Re-index before editing it.');
-      return;
-    }
     if (selection) {
       setPendingEdit({ mode: direction==='cut'?'cut':'delete', start: selection.start, end: selection.end, initial: '' });
       return;
@@ -306,13 +299,7 @@ export default function App() {
           duplicateItem: () => {if(item)setExplorer({kind:'copy',item});},
           importSequences: () => setDialog('import'),
           insertBases: () => setDialog('insert'),
-          replaceSelection: () => {
-            if (doc && store.selection && store.selection.end > doc.seq.length) {
-              store.say('This selection crosses the origin. Re-index before editing it.');
-              return;
-            }
-            setDialog(store.selection ? 'replace' : 'insert');
-          },
+          replaceSelection: () => setDialog(store.selection ? 'replace' : 'insert'),
           deleteSelection: () => askBeforeDeleting('backward'),
           copyAs: (form) => copy(selectedText === '' ? '' : asForm(selectedText, form), SEQUENCE_FORM_LABELS[form].toLowerCase()),
           saveNote: note ? () => saveNote(note) : item?manualSave:undefined,
@@ -829,15 +816,14 @@ export default function App() {
               <Glyph name="search"/> Commands <kbd>⌘ / Ctrl K</kbd>
             </button>
             <div className="min-w-0 truncate mr-auto" title={activePath}>
-              <span className="opacity-60">{store.folderOf[item.id]?directoryLabel(store.folderOf[item.id]!):'Workspace'}　/　</span>
-              <strong>{item.name}</strong>
+              <Crumbs/>
             </div>
           </div>}
           <div className="document-tools">
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-current/10 px-4" aria-label="Views">
             {viewTabs.map((tab) => (
               <button
-                key={tab} aria-label={VIEW_LABELS[tab]} aria-pressed={store.view===tab}
+                key={tab} data-view-button aria-label={VIEW_LABELS[tab]} aria-pressed={store.view===tab}
                 className={[
                   'border-b-2 py-2 text-[11px] font-medium tracking-[0.09em] uppercase',
                   store.view === tab
@@ -856,7 +842,7 @@ export default function App() {
               toggleCuts={store.toggleShowEnzymes} frames={store.showFrames} toggleFrames={store.toggleShowFrames}/>}
             {doc && <>
               <button className="rounded bg-navy px-3 py-1 text-xs text-white dark:bg-teal dark:text-navy" aria-haspopup="menu"
-                aria-expanded={popup?.label==='Create'} aria-label="Create" title="Insert into this record" onClick={e=>createMenu(e.currentTarget)}>Insert <span aria-hidden>⌄</span></button>
+                data-create-button aria-expanded={popup?.label==='Create'} aria-label="Create" title="Insert into this record" onClick={e=>createMenu(e.currentTarget)}>Insert <span aria-hidden>⌄</span></button>
             </>}
           </nav>
 
@@ -911,8 +897,8 @@ export default function App() {
                   openTranslation={() => setDialog('translate')}
                   onCreateAnnotation={() => setDialog('feature')}
                   onCreatePrimer={createPrimer}
-                  onType={askBeforeTyping}
-                  onDelete={askBeforeDeleting}
+                  onType={store.readOnly?undefined:askBeforeTyping}
+                  onDelete={store.readOnly?undefined:askBeforeDeleting}
                 />
               ) : (
                 <StartScreen onNew={() => setDialog('new')} />
@@ -1249,8 +1235,8 @@ function Body({ item, tracks, linearSplit, toggleIndices, openTranslation, onCre
   openTranslation: () => void;
   onCreateAnnotation: () => void;
   onCreatePrimer: (strand: Strand) => void;
-  onType: (bases: string) => void;
-  onDelete: (direction: 'backward' | 'forward' | 'cut') => void;
+  onType?: (bases: string) => void;
+  onDelete?: (direction: 'backward' | 'forward' | 'cut') => void;
 }) {
   const store = useStore();
   const cutSites = store.cutSites();
@@ -1347,7 +1333,7 @@ function TabStrip() {
     <div className="canvas-tabs">
       {open.map((d) => (
         <div
-          draggable onDragStart={e=>e.dataTransfer.setData('application/x-canvas-tab',d.id)}
+          draggable onDragStart={e=>{e.dataTransfer.setData('application/x-canvas-tab',d.id);e.dataTransfer.setData('text/ligate-item',d.id);}}
           data-preview={workspace.getState().preview===d.id}
           onDoubleClick={()=>workspace.setState({preview:undefined})}
           key={d.id} data-record-tab={d.id} data-active={d.id===store.activeId}

@@ -67,6 +67,13 @@ fn operate(root:&Path, relative:&str, action:&str, text:Option<String>, expected
         && !relative.ends_with(".ligate") && !relative.ends_with(".ligatenote") {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    if action=="stamp" {
+        return match fs::metadata(&path) {
+            Ok(info) => Ok(Some(format!("{:?}-{}",info.modified()?,info.len()))),
+            Err(e) if e.kind()==io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        };
+    }
     let current = load(&path)?;
     if action=="read" { return Ok(current); }
     if current!=expected {

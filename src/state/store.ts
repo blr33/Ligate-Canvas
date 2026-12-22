@@ -46,6 +46,8 @@ export interface Selection {
 }
 
 interface AppState {
+  readOnly:boolean;
+  patchRecord:(id:string,fields:Record<string,string>,trash?:boolean)=>void;
   tracks:Tracks;
   hidden:Set<string>;
   linearSplit:boolean;
@@ -234,6 +236,16 @@ export const useStore = create<AppState>((rawSet, get) => {
    */
   const set: typeof rawSet = ((partial: unknown, replace?: unknown) => {
     if (restoring) return (rawSet as (p: unknown, r?: unknown) => void)(partial, replace);
+    if(get().readOnly){
+      const state=get();
+      const patch=typeof partial==='function'?partial(state):partial;
+      if(patch && TRACKED.some(key=>Object.hasOwn(patch,key)&&patch[key]!==state[key])){
+        run=null;
+        rawSet({statusMessage:'Read-only mode · Unlock from Workspace to edit.'});
+        return;
+      }
+      partial=patch;
+    }
     const before = snapshot(get());
     (rawSet as (p: unknown, r?: unknown) => void)(partial, replace);
     const after = get();
@@ -261,6 +273,7 @@ export const useStore = create<AppState>((rawSet, get) => {
   }) as typeof rawSet;
 
   const undo = () => {
+    if(get().readOnly)return false;
     const previous = past[past.length - 1];
     if (previous === undefined) return false;
     past = past.slice(0, -1);
@@ -273,6 +286,7 @@ export const useStore = create<AppState>((rawSet, get) => {
   };
 
   const redo = () => {
+    if(get().readOnly)return false;
     const next = future[0];
     if (next === undefined) return false;
     future = future.slice(1);
@@ -309,6 +323,31 @@ export const useStore = create<AppState>((rawSet, get) => {
     const hidden=new Set(s.hidden);
     for(const key of Array.isArray(id)?id:[id])if(!hidden.delete(key))hidden.add(key);
     return {hidden};
+  }),
+  readOnly:false,
+  patchRecord:(id,fields,trash)=>set(s=>{
+    const item=s.items().find(i=>i.id===id);
+    if(!item)return s;
+    const folderOf={...s.folderOf};
+    let folders=s.folders;
+    let trashed=item.trashed;
+    if(trash && !trashed){
+      let bin=folders.find(f=>f.id==='ligate-trash');
+      if(!bin){
+        let name='Trash';
+        while(folders.some(f=>!f.parentId&&f.name.toLowerCase()===name.toLowerCase()))name+=' (local)';
+        bin={name,id:'ligate-trash',parentId:null};
+        folders=[...folders,bin];
+      }
+      trashed={folder:folderOf[id]??null,at:new Date().toISOString()};
+      folderOf[id]=bin.id;
+    }else if(trash===false && trashed){
+      if(trashed.folder && folders.some(f=>f.id===trashed!.folder))folderOf[id]=trashed.folder;
+      else delete folderOf[id];
+      trashed=undefined;
+    }
+    const patch=<T extends Item>(i:T):T=>i.id===id?{...i,customFields:fields,trashed}:i;
+    return {documents:s.documents.map(patch),proteins:s.proteins.map(patch),notes:s.notes.map(patch),folderOf,folders};
   }),
   closedTabs: [],
   loadProject: data=>{
@@ -801,10 +840,10 @@ export const useStore = create<AppState>((rawSet, get) => {
     const doc = get().active();
     if (!doc) return;
     get().update(doc.id, (d) => replaceRange(d, start, end, bases));
-    rawSet({selection:null});
+    rawSet({selection:null,cursor:Math.min(start-Math.max(0,end-doc.seq.length)+bases.length,get().active()?.seq.length??0)});
     get().say(start === end
       ? `Inserted ${bases.length} bases at ${start + 1}.`
-      : `Replaced bases ${start + 1}\u2013${end}.`);
+      : `Replaced bases ${start + 1}\u2013${end>doc.seq.length?end-doc.seq.length:end}.`);
   },
 
   placeCursor: (position) => set({ cursor: position, selection: null }),
@@ -824,7 +863,7 @@ export const useStore = create<AppState>((rawSet, get) => {
     const start = selection ? selection.start : Math.min(cursor ?? doc.seq.length, doc.seq.length);
     const end = selection ? selection.end : start;
     get().update(doc.id, (d) => replaceRange(d, start, end, bases));
-    rawSet({ selection: null, cursor: start + bases.length });
+    rawSet({ selection: null, cursor: start-Math.max(0,end-doc.seq.length)+bases.length });
     if (bases.length > 1 || selection) {
       get().say(selection
         ? `Replaced ${formatCount(end - start)} with ${formatCount(bases.length)}.`
@@ -838,7 +877,7 @@ export const useStore = create<AppState>((rawSet, get) => {
     const { selection, cursor } = get();
     if (selection) {
       get().update(doc.id, (d) => deleteRange(d, selection.start, selection.end));
-      rawSet({ selection: null, cursor: selection.start });
+      rawSet({ selection: null, cursor: selection.start-Math.max(0,selection.end-doc.seq.length) });
       get().say(`Deleted ${formatCount(selection.end - selection.start)}.`);
       return;
     }
