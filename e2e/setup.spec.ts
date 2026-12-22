@@ -44,3 +44,16 @@ test('cancel, reject unrelated files, then connect a real workspace on first lau
   await expect(page.getByLabel('Set project folder')).toBeVisible();
   await expect(setup).toHaveCount(0);
 });
+
+test('new workspaces open the bundled pUC19 backbone offline',async({page})=>{
+  await page.goto('/');
+  await page.getByText('Set up later',{exact:true}).click();
+  await expect(page.locator('[data-record-tab]')).toHaveText(/pUC19/);
+  await expect(page.locator('[data-file-id]')).toContainText('2,686 bp');
+  await page.getByRole('button',{name:'Split',exact:true}).click();
+  const map=page.getByRole('img',{name:/Circular map of pUC19/});
+  await map.getByText('MCS',{exact:true}).click();
+  await expect(page.locator('[data-seq-editor]')).toHaveValue(/^.{57}$/);
+  await expect(map.getByText('lacZ-alpha',{exact:true})).toBeVisible();
+  await expect(map.getByText('AmpR',{exact:true})).toBeVisible();
+});

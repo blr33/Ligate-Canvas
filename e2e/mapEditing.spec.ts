@@ -37,6 +37,7 @@ test('arc cursor crosses the origin without selecting a base',async({page})=>{
 
 test('annotation editing validates and saves strand, type and boundaries, with manual save',async({page})=>{
   await page.getByLabel('Settings',{exact:true}).first().click();
+  const before=await page.evaluate(()=>localStorage.getItem('ligate.recovery.v1'));
   await page.getByLabel('Save interval').selectOption('5000');
   await page.getByLabel('Autosave',{exact:true}).uncheck();
   await page.getByLabel('Close settings').click();
@@ -56,7 +57,7 @@ test('annotation editing validates and saves strand, type and boundaries, with m
   await expect(row).toContainText('promoter');
   await expect(page.getByText('Unsaved',{exact:true})).toBeVisible();
   await page.waitForTimeout(650);
-  expect(await page.evaluate(()=>localStorage.getItem('ligate.recovery.v1'))).toBeNull();
+  expect(await page.evaluate(()=>localStorage.getItem('ligate.recovery.v1'))).toBe(before);
   await page.keyboard.press('Control+s');
   await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
   await page.reload();

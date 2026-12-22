@@ -146,3 +146,11 @@ Check the blue filenames under the drop zone. Use **×** on a row to exclude tha
 GenBank primer features with a readable saved sequence in a sequence qualifier or a `sequence:` note and a compatible interval appear under **Primers** and on the primer track. They belong to the document. Canvas does not copy them to a repository. More than three overlapping rows on one strand fold down to two rows. Click **more primers** to expand the stack. For saved sequences longer than the interval, the extra leading letters are displayed as a 5′ overhang.
 
 Entries with missing sequences or unsupported locations stay in Annotations. When a record has five or more remaining annotations typed as `primer` or `primer_bind`, Canvas starts with those annotations hidden. Click the hidden count to reveal them, or use **Tracks → Primer annotations**. These annotations remain in the document and do not populate the primer library. In **Annotations**, search by name or filter by type and choose **Hide matches** or **Show matches** to change the group in one step.
+
+## Example provenance
+
+Canvas ships pUC19 locally. Use **New → DNA / RNA sequence → Open pUC19 example** to open an independent copy. Existing files and saved workspaces keep their original data.
+
+- The bases and numbering follow [GenBank M77789.2](https://www.ncbi.nlm.nih.gov/nuccore/M77789.2), accessed through a [mirror of the GenBank flat file](https://github.com/jperkel/gb_read/blob/main/puc19.gb). See the [GenBank data policy](https://www.ncbi.nlm.nih.gov/genbank/about/).
+- Seven display labels use feature boundaries from this [annotated pUC19 reference](https://www.stratech.co.uk/wp-content/uploads/2023/07/pUC19-CFF-1.pdf#page=2). The two circular sequences match exactly after reversing strand and adjusting the origin. The bundled file uses the GenBank orientation.
+- [Addgene’s vector database](https://www.addgene.org/vector-database/4497/) identifies M77789 as pUC19. The [#50005 listing](https://www.addgene.org/50005/) is provided for context. The example is independent of the login-required verification file.
