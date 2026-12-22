@@ -1,3 +1,4 @@
+import {siteSelection,visibleEnd} from './siteSelection';
 import {isPrimerAnnotation} from './annotationDisplay';
 import {PrimerLocation} from './RepositoryContext';
 import { useMemo, useState } from 'react';
@@ -65,7 +66,7 @@ export function EnzymesTable({ doc, cutSites, onlyUniqueCutters, onSelect }: Com
                     <button
                       key={site.topCut}
                       className="mr-2 underline decoration-dotted underline-offset-2 hover:text-teal"
-                      onClick={e => onSelect({ start: site.siteStart, end: Math.min(doc.seq.length, site.siteStart + site.enzyme.size), strand: site.strand }, e.shiftKey)}
+                      onClick={e => onSelect(siteSelection(doc,site), e.shiftKey)}
                     >
                       {formatBases(site.topCut + 1)}
                     </button>
@@ -305,7 +306,7 @@ export function SelectionBar({ doc, selection, cursor, onReveal }: {
     const region = subsequence(doc, selection.start, selection.end);
     fields.push(
       ['Start', formatBases(selection.start + 1)],
-      ['End', formatBases(selection.end)],
+      ['End', formatBases(visibleEnd(selection.end,doc.seq.length))],
       ['Length', formatBases(length)],
       ['GC', `${(gcContent(region) * 100).toFixed(2)}%`],
       ['Melting temp', `${meltingTemp(region).toFixed(1)} \u00B0C`],

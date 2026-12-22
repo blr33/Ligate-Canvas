@@ -1,3 +1,4 @@
+import {selectionPieces} from './siteSelection';
 import {useLayoutEffect,useState,type RefObject} from 'react';
 import {workspace,mark,layout} from './Workspace';
 import {featureColor,type DnaSequence} from '../core/types';
@@ -66,7 +67,7 @@ export function Navigator({doc,viewport,selection,place,perLine}:{doc:DnaSequenc
         return f.end<f.start?[segment(f.start,length),segment(0,f.end)]:[segment(f.start,f.end)];
       })}
       <div className="mini-window" style={{top:100*window.top+'%',height:100*window.size+'%'}}/>
-      {selection&&<div className="mini-focus" style={{top:pct(selection.start),height:pct(selection.end-selection.start)}}/>}
+      {selectionPieces(selection,length).map(p=><div key={p.start} className="mini-focus" style={{top:pct(p.start),height:pct(p.end-p.start)}}/>)}
     </div>
     {bookmarks.filter(p=>p<length).map(p=><button key={p} title={'Bookmark · '+(p+1)} style={{top:pct(p)}} onClick={()=>jump(p)}>◆</button>)}
   </aside>;
